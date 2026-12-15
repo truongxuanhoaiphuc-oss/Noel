@@ -3,73 +3,55 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover" />
-<title>PoC 2D Online — Phòng Noel</title>
+<title>PoC PS1 — Phòng Noel góc nhìn thứ nhất</title>
 <style>
-  :root{ --glass:rgba(22,15,10,.72); --line:rgba(255,200,150,.28); --txt:#ffeedd; --red:#e5484d; }
   *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-  html,body{margin:0;min-height:100%;background:#17100b;color:var(--txt);
-    font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
-  body{padding:10px;display:flex;flex-direction:column;gap:8px;align-items:stretch}
-  header{display:flex;flex-wrap:wrap;gap:6px;align-items:center;justify-content:space-between;
-    background:var(--glass);border:1px solid var(--line);border-radius:12px;padding:8px 10px}
-  header b{font-size:15px}
-  #status{font-size:13px;opacity:.92}
-  .bar{display:flex;flex-wrap:wrap;gap:6px;align-items:center;background:var(--glass);
-    border:1px solid var(--line);border-radius:12px;padding:8px 10px;font-size:14px}
-  input,button{font:inherit;font-size:14px;border-radius:9px;border:1px solid var(--line);
-    background:#2b1d12;color:var(--txt);padding:8px 10px}
-  button{background:var(--red);font-weight:700;cursor:pointer}
-  button.secondary{background:#2b1d12}
-  #link{flex:1 1 220px;min-width:0}
-  #stage{position:relative;max-width:960px;width:100%;margin:0 auto}
-  canvas{display:block;width:100%;height:auto;border-radius:14px;border:1px solid var(--line);
-    background:#6b4426;touch-action:none}
-  #stick{position:absolute;left:14px;bottom:14px;width:118px;height:118px;border-radius:50%;
-    background:rgba(255,255,255,.10);border:1.5px solid rgba(255,255,255,.45);touch-action:none}
+  html,body{margin:0;height:100%;overflow:hidden;background:#050505;color:#ffeedd;
+    font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;user-select:none}
+  #game{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;
+    image-rendering:pixelated} /* phóng to điểm ảnh thô -> chất vỡ hạt kiểu PS1 */
+  #vignette{position:fixed;inset:0;pointer-events:none;
+    background:radial-gradient(ellipse at center,transparent 42%,rgba(0,0,0,.62) 100%)}
+  #grain{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;opacity:.16;
+    mix-blend-mode:overlay;image-rendering:pixelated}
+  .pill{position:fixed;background:rgba(10,8,6,.66);border:1px solid rgba(255,200,150,.30);
+    border-radius:999px;padding:7px 12px;font-size:13px;backdrop-filter:blur(2px)}
+  #title{left:10px;top:10px;font-weight:700}
+  #tools{right:10px;top:10px;display:flex;gap:6px;background:none;border:none;padding:0}
+  #tools button{font:inherit;font-size:13px;color:#ffeedd;background:rgba(10,8,6,.66);
+    border:1px solid rgba(255,200,150,.30);border-radius:999px;padding:7px 12px;cursor:pointer}
+  #help{left:50%;transform:translateX(-50%);bottom:10px;white-space:nowrap;max-width:96vw;
+    overflow:hidden;text-overflow:ellipsis}
+  #err{display:none;position:fixed;left:10px;right:10px;top:54px;z-index:5;background:#5b1414;
+    border:1px solid #ff8a8a;color:#fff;border-radius:10px;padding:9px 11px;font-size:13px;white-space:pre-wrap}
+  #stick{position:fixed;left:16px;bottom:52px;width:118px;height:118px;border-radius:50%;
+    background:rgba(255,255,255,.08);border:1.5px solid rgba(255,255,255,.40);touch-action:none;z-index:3}
   #knob{position:absolute;left:34px;top:34px;width:50px;height:50px;border-radius:50%;
-    background:rgba(255,238,221,.9);box-shadow:0 2px 8px rgba(0,0,0,.4)}
-  #err{display:none;background:#5b1414;border:1px solid #ff8a8a;color:#fff;border-radius:10px;
-    padding:8px 10px;font-size:13px;white-space:pre-wrap}
-  p.help{margin:0;font-size:13px;opacity:.85;max-width:960px;width:100%;margin-inline:auto}
-  kbd{background:#2b1d12;border:1px solid var(--line);border-radius:5px;padding:0 5px}
+    background:rgba(255,238,221,.88);box-shadow:0 2px 8px rgba(0,0,0,.45)}
+  #lookHint{right:16px;bottom:64px;text-align:center;opacity:.85}
+  @media (max-width:600px){ #help{font-size:11px;bottom:6px} }
 </style>
 </head>
 <body>
-<header>
-  <b>🎄 PoC 2D Online — Phòng Noel</b>
-  <span id="status">Đang kết nối…</span>
-</header>
+<canvas id="game"></canvas>
+<canvas id="grain" width="160" height="90"></canvas>
+<div id="vignette"></div>
 
-<div class="bar">
-  <span>Mã phòng: <b id="roomCode">?</b></span>
-  <input id="link" readonly aria-label="Link mời bạn vào phòng" />
-  <button id="copyBtn" class="secondary" type="button">Copy link</button>
+<div id="title" class="pill">🎄 Noel PS1 PoC — góc nhìn thứ nhất</div>
+<div id="tools" class="pill" style="background:none;border:none">
+  <button id="torchBtn" type="button">🔦 Đèn pin: BẬT</button>
+  <button id="resetBtn" type="button">↺ Nhìn về TV</button>
 </div>
-
-<div class="bar">
-  <label>Tên của bạn: <input id="name" maxlength="16" size="10" placeholder="VD: An" /></label>
-  <input id="joinCode" maxlength="5" size="6" placeholder="Mã phòng" style="text-transform:uppercase" />
-  <button id="joinBtn" class="secondary" type="button">Vào phòng theo mã</button>
-</div>
-
 <div id="err"></div>
-
-<div id="stage">
-  <canvas id="game" width="960" height="600"></canvas>
-  <div id="stick"><div id="knob"></div></div>
-</div>
-
-<p class="help">Cách chơi: 2 máy cùng mở 1 link (phòng qua mã trên link) → di chuyển bằng
-<kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> / phím mũi tên trên máy tính, hoặc joystick tròn ở góc trái dưới trên điện thoại.
-Chưa cần tài khoản, không cần thẻ — bản này dùng Trystero (WebRTC trực tiếp giữa 2 máy), nhẹ hơn bản 3D.</p>
+<div id="stick"><div id="knob"></div></div>
+<div id="lookHint" class="pill">Vuốt để nhìn</div>
+<div id="help" class="pill">🧭 Trái: joystick đi · Phải: vuốt nhìn · Máy tính: WASD + chuột (bấm vào màn hình) · F = đèn pin · R = nhìn về TV</div>
 
 <script>
-  // Báo lỗi rõ ràng nếu CDN/mạng chậm (module bên dưới chưa kịp chạy)
   window.__pocReady = false;
   setTimeout(function () {
-    if (!window.__pocReady) showErr('Chưa tải được thư viện kết nối (Trystero) từ CDN. '
-      + 'Kiểm tra mạng rồi tải lại trang. Lưu ý: cần mở bằng link https:// (vd GitHub Pages) hoặc http://localhost '
-      + '— mở file:// thường sẽ không kết nối được.');
+    if (!window.__pocReady) showErr('Chưa tải được Three.js từ CDN. Kiểm tra mạng rồi tải lại trang '
+      + '(cần link https:// hoặc http://localhost, không mở bằng file://).');
   }, 8000);
   function showErr(msg) {
     var el = document.getElementById('err');
@@ -78,314 +60,341 @@ Chưa cần tài khoản, không cần thẻ — bản này dùng Trystero (WebR
   window.showErr = showErr;
 </script>
 
+<script type="importmap">
+{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js" } }
+</script>
+
 <script type="module">
-import { joinRoom } from 'https://cdn.jsdelivr.net/npm/trystero@0.27.0/+esm';
+import * as THREE from 'three';
 window.__pocReady = true;
 
-/* ---------- Mã phòng: lấy từ ?room=, chưa có thì sinh mã + ghi vào URL để chia sẻ link ---------- */
-const params = new URLSearchParams(location.search);
-function makeCode() {
-  const alphabet = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; // bỏ ký tự dễ nhầm 0/O, 1/I/L
-  let code = '';
-  for (let i = 0; i < 5; i++) code += alphabet[Math.floor(Math.random() * alphabet.length)];
-  return code;
-}
-let roomCode = (params.get('room') || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 5);
-if (!roomCode) {
-  roomCode = makeCode();
-  params.set('room', roomCode);
-  history.replaceState(null, '', location.pathname + '?' + params.toString() + location.hash);
-}
-document.getElementById('roomCode').textContent = roomCode;
-const linkInput = document.getElementById('link');
-linkInput.value = location.href;
-document.getElementById('copyBtn').onclick = async () => {
-  linkInput.select();
-  try { await navigator.clipboard.writeText(linkInput.value); }
-  catch { document.execCommand('copy'); }
-};
-document.getElementById('joinBtn').onclick = () => {
-  const code = document.getElementById('joinCode').value.toUpperCase().replace(/[^A-Z0-9]/g, '');
-  if (code) location.search = '?room=' + code;
-};
-
-/* ---------- Vào phòng Trystero: không tài khoản, không server riêng ---------- */
-const APP_ID = 'noel-2d-poc.antigem'; // appId cố định để 2 máy tìm thấy cùng 1 "sảnh"
-let room, playerState;
+/* ================= Renderer kiểu PS1 ================= */
+const canvas = document.getElementById('game');
+let renderer;
 try {
-  room = joinRoom(
-    { appId: APP_ID, identity: 'none' }, // 'none': mỗi tab/máy là 1 người riêng, test bằng 2 tab vẫn được
-    roomCode,
-  );
-  // Mỗi người tự giữ 1 slot 'player' {name,x,y,color} — Trystero đồng bộ cho mọi người, kể cả người vào sau
-  playerState = room.makeUserState('player', null);
+  renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'low-power' });
 } catch (e) {
-  showErr('Không vào được phòng: ' + e.message);
+  showErr('Thiết bị/trình duyệt này không mở được WebGL: ' + e.message);
   throw e;
 }
-if (room.onError) room.onError(err => console.warn('[Trystero]', err.code, err.message));
+renderer.setPixelRatio(0.35); // render ở độ phân giải thấp rồi phóng to thô = vỡ hạt PS1, lại nhẹ máy
+renderer.shadowMap.enabled = false; // PS1 không bóng đổ mềm -> tắt luôn cho nhẹ
 
-/* ---------- Người chơi của mình ---------- */
-const canvas = document.getElementById('game');
-const ctx = canvas.getContext('2d');
-const W = canvas.width, H = canvas.height, R = 18; // R = bán kính nhân vật
-const COLORS = ['#e5484d', '#3e9b4f', '#4d7dd1', '#e8a13a', '#9b6dd6', '#e86bb0'];
-const nameInput = document.getElementById('name');
-nameInput.value = localStorage.getItem('noel2d-name') || '';
-nameInput.onchange = () => { localStorage.setItem('noel2d-name', nameInput.value); publish(true); };
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x050505);
+scene.fog = new THREE.Fog(0x050505, 7, 22); // tối dần ra xa, hợp phòng đêm
 
-const me = {
-  name: (nameInput.value.trim() || 'Bạn').slice(0, 16),
-  color: COLORS[Math.floor(Math.random() * COLORS.length)],
-  x: 240 + Math.random() * 420,
-  y: 470,
-  dx: 0, dy: 0, // hướng gần nhất, để vẽ mắt/mũ
-};
+const camera = new THREE.PerspectiveCamera(72, innerWidth / innerHeight, 0.05, 60);
+camera.rotation.order = 'YXZ';
+scene.add(camera);
 
-/* ---------- Người chơi khác: nội suy từ vị trí đích họ gửi lên ---------- */
-const remotes = new Map(); // userId -> {name,color,x,y,tx,ty}
-function upsertRemote(value, userId) {
-  if (!value) return;
-  const old = remotes.get(userId);
-  remotes.set(userId, {
-    name: String(value.name || '?').slice(0, 16),
-    color: COLORS.includes(value.color) ? value.color : '#cccccc',
-    x: old ? old.x : value.x, y: old ? old.y : value.y, // lần đầu thấy thì đứng đúng chỗ luôn
-    tx: +value.x || 0, ty: +value.y || 0,
-  });
+function resize() {
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight, false);
 }
-playerState.onChange((value, { userId, self, removed }) => {
-  if (self) return;
-  if (removed || !value) { remotes.delete(userId); updateStatus(); return; }
-  upsertRemote(value, userId);
-  updateStatus();
-}, { replay: true });
+addEventListener('resize', resize);
+resize();
 
-// Quét lại toàn bộ danh sách Trystero đang giữ (getAll) để không bỏ sót người
-// đã vào phòng trước khi mình mở trang — chỉ dựa vào onChange có thể thiếu họ.
-let lastSyncAll = 0;
-function syncFromRoom(now) {
-  if (!playerState.getAll || now - lastSyncAll < 500) return;
-  lastSyncAll = now;
-  let all;
-  try { all = playerState.getAll(); } catch { return; }
-  if (!all) return;
-  for (const [userId, value] of Object.entries(all)) {
-    if (!value) continue;
-    let meta = null;
-    try { meta = playerState.getMeta ? playerState.getMeta(userId) : null; } catch { /* bỏ qua */ }
-    if (meta && meta.self) continue;
-    // Chưa xác định được meta thì bỏ qua chính mình (trùng tên+màu+toạ độ vừa gửi)
-    if (!meta && value.name === me.name && value.color === me.color
-        && Math.abs(value.x - me.x) <= 2 && Math.abs(value.y - me.y) <= 2
-        && !remotes.has(userId)) continue;
-    upsertRemote(value, userId);
-  }
-  for (const id of [...remotes.keys()]) if (!(id in all)) remotes.delete(id);
-  updateStatus();
+/* ================= Ánh sáng: tối, ít nguồn ================= */
+scene.add(new THREE.AmbientLight(0x7688a8, 0.22)); // sáng nền lạnh rất yếu để không đen tuyền
+
+const fireLight = new THREE.PointLight(0xff8c3a, 14, 10, 1.8);
+fireLight.position.set(-4.6, 0.9, -3.8);
+scene.add(fireLight);
+
+const ceilingLight = new THREE.PointLight(0xffd9a0, 3.5, 13, 1.6); // đèn trần vàng mờ
+ceilingLight.position.set(0, 2.9, 0.5);
+scene.add(ceilingLight);
+
+// Đèn pin gắn theo camera, chiếu thẳng hướng nhìn
+const torch = new THREE.SpotLight(0xfff2d8, 32, 22, 0.52, 0.45, 1.2);
+torch.position.set(0.18, -0.18, 0.05);
+torch.target.position.set(0, -0.05, -6);
+camera.add(torch); camera.add(torch.target);
+
+/* ================= Dựng phòng Noel low-poly ================= */
+const mat = color => new THREE.MeshLambertMaterial({ color });
+const solid = color => new THREE.MeshBasicMaterial({ color }); // vật tự phát sáng mờ (màn hình, đốm đèn)
+const colliders = []; // {minX,maxX,minZ,maxZ} để va chạm
+
+function box(w, h, d, color, x, y, z, opts = {}) {
+  const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), opts.basic ? solid(color) : mat(color));
+  m.position.set(x, y, z);
+  if (opts.ry) m.rotation.y = opts.ry;
+  scene.add(m);
+  return m;
+}
+function addCollider(cx, cz, hw, hd) {
+  colliders.push({ minX: cx - hw, maxX: cx + hw, minZ: cz - hd, maxZ: cz + hd });
+}
+const ROOM = { x: 5.6, zMin: -4.55, zMax: 4.55 }; // biên trong phòng (trừ bán kính người)
+
+// Sàn gỗ: các thanh sẫm nhạt xen kẽ thay cho texture
+box(12.4, 0.2, 10.4, 0x4b3421, 0, -0.1, 0);
+for (let i = 0; i < 10; i++) box(12.4, 0.03, 1.0, i % 2 ? 0x543824 : 0x46301e, 0, 0.012, -4.5 + i);
+box(12.4, 0.2, 10.4, 0x2c2118, 0, 3.4, 0);                    // trần
+box(12.4, 3.4, 0.2, 0x5e2f2c, 0, 1.7, -5.1);                  // tường bắc (TV, lò sưởi)
+box(12.4, 3.4, 0.2, 0x59302c, 0, 1.7, 5.1);                   // tường nam (cửa ra hiên)
+box(0.2, 3.4, 10.4, 0x4c3a30, -6.1, 1.7, 0);                  // tường tây (kệ)
+box(0.2, 3.4, 10.4, 0x4c3a30, 6.1, 1.7, 0);                   // tường đông (cửa sổ)
+
+// Thảm đỏ giữa phòng
+box(4.8, 0.03, 3.6, 0x71252a, 0, 0.03, 0.5);
+box(4.3, 0.035, 3.1, 0x7e2d31, 0, 0.033, 0.5);
+
+// --- Sofa (quay mặt về TV phía bắc), người bắt đầu ở phía nam nhìn qua sofa ---
+box(3.4, 0.55, 1.1, 0x9c3a37, 0, 0.42, 1.9);                  // đế ghế
+box(3.4, 1.05, 0.3, 0x8f3532, 0, 0.9, 2.42);                  // tựa lưng (phía nam)
+box(0.38, 0.85, 1.3, 0x8f3532, -1.72, 0.62, 1.95);            // tay trái
+box(0.38, 0.85, 1.3, 0x8f3532, 1.72, 0.62, 1.95);             // tay phải
+for (let i = -1; i <= 1; i++) box(0.95, 0.18, 0.9, 0xb0413e, i * 1.05, 0.72, 1.82);
+addCollider(0, 1.95, 1.95, 0.7);
+
+// --- Bàn trà + hộp quà nhỏ trên bàn ---
+box(1.7, 0.09, 0.85, 0x4a2c17, 0, 0.5, 0.45);
+for (const [lx, lz] of [[-0.7, 0.15], [0.7, 0.15], [-0.7, 0.75], [0.7, 0.75]])
+  box(0.09, 0.48, 0.09, 0x3a2211, lx, 0.24, lz);
+addCollider(0, 0.45, 0.9, 0.48);
+box(0.42, 0.3, 0.42, 0xa62b2b, -0.35, 0.7, 0.45);
+box(0.44, 0.07, 0.1, 0xffd34d, -0.35, 0.83, 0.45, { basic: true });
+box(0.1, 0.07, 0.44, 0xffd34d, -0.35, 0.85, 0.45, { basic: true });
+
+// --- TV trên kệ ở tường bắc ---
+box(2.5, 0.55, 0.55, 0x3a2817, 0, 0.28, -4.65);
+addCollider(0, -4.65, 1.3, 0.35);
+box(2.1, 1.2, 0.14, 0x111111, 0, 1.35, -4.8);
+const screenMat = solid(0x162231);
+const screen = new THREE.Mesh(new THREE.BoxGeometry(1.9, 1.0, 0.04), screenMat);
+screen.position.set(0, 1.35, -4.71);
+scene.add(screen);
+
+// --- Lò sưởi góc tây-bắc + lửa bập bùng ---
+box(1.9, 1.5, 0.65, 0x6e3b32, -4.6, 0.75, -4.7);
+box(2.05, 0.12, 0.8, 0x4a2c17, -4.6, 1.56, -4.7);
+box(0.95, 0.8, 0.1, 0x0a0705, -4.6, 0.5, -4.35);
+addCollider(-4.6, -4.6, 1.05, 0.5);
+const logGeo = new THREE.CylinderGeometry(0.07, 0.07, 0.7, 5);
+for (const [lx, ry] of [[-4.75, 0.4], [-4.45, -0.3]]) {
+  const log = new THREE.Mesh(logGeo, mat(0x4a2c17));
+  log.position.set(lx, 0.18, -4.28); log.rotation.set(Math.PI / 2.4, ry, 0);
+  scene.add(log);
+}
+const flames = [];
+for (const [fx, fh, col] of [[-4.6, 0.55, 0xff7a26], [-4.42, 0.38, 0xffb03a], [-4.78, 0.34, 0xff9440]]) {
+  const f = new THREE.Mesh(new THREE.ConeGeometry(0.13, fh, 5), solid(col));
+  f.position.set(fx, 0.25 + fh / 2, -4.3);
+  scene.add(f); flames.push(f);
 }
 
-function updateStatus() {
-  const n = remotes.size;
-  document.getElementById('status').textContent =
-    n === 0 ? 'Đã vào phòng — đang chờ người kia mở cùng link…'
-            : 'Đã nối với ' + n + ' người kia 🎉';
+// --- Cây thông góc đông-bắc + đèn nháy + đống quà ---
+const treeX = 4.7, treeZ = -3.6;
+const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.13, 0.5, 5), mat(0x5b3a22));
+trunk.position.set(treeX, 0.25, treeZ); scene.add(trunk);
+for (const [ty, tr, th] of [[1.0, 1.05, 1.3], [1.8, 0.8, 1.15], [2.55, 0.52, 1.0]]) {
+  const cone = new THREE.Mesh(new THREE.ConeGeometry(tr, th, 7), mat(0x27573a));
+  cone.position.set(treeX, ty, treeZ); scene.add(cone);
 }
-updateStatus();
-
-/* ---------- Gửi vị trí của mình ---------- */
-let lastSent = 0;
-function publish(force) {
-  const now = performance.now();
-  if (!force && now - lastSent < 60) return; //~16 lần/giây là đủ mượt, đỡ tốn mạng
-  lastSent = now;
-  me.name = (nameInput.value.trim() || 'Bạn').slice(0, 16);
-  playerState.set({ name: me.name, color: me.color, x: Math.round(me.x), y: Math.round(me.y) });
+addCollider(treeX, treeZ, 0.85, 0.85);
+const bulbMats = [];
+const bulbCols = [0xff5b5b, 0xffd34d, 0x5bc0ff, 0x7dd87d];
+for (let i = 0; i < 14; i++) {
+  const a = (i / 14) * Math.PI * 2;
+  const r = 0.85 - (i % 3) * 0.22;
+  const bm = solid(bulbCols[i % 4]);
+  const b = new THREE.Mesh(new THREE.SphereGeometry(0.055, 6, 5), bm);
+  b.position.set(treeX + Math.cos(a) * r, 0.95 + (i % 3) * 0.62, treeZ + Math.sin(a) * r);
+  scene.add(b); bulbMats.push(bm);
 }
-publish(true);
+const star = new THREE.Mesh(new THREE.OctahedronGeometry(0.16), solid(0xffd34d));
+star.position.set(treeX, 3.25, treeZ); scene.add(star);
+for (const [gx, gz, s, col] of [[3.7, -3.1, 0.45, 0xa62b2b], [4.15, -2.75, 0.34, 0x2e7d46], [3.85, -2.6, 0.28, 0xd9a441]]) {
+  box(s, s * 0.75, s, col, gx, s * 0.37, gz, { ry: gx });
+  box(s * 1.02, s * 0.16, s * 0.22, 0xffd34d, gx, s * 0.72, gz, { ry: gx, basic: true });
+}
+addCollider(3.95, -2.8, 0.65, 0.55);
 
-// FIX lỗi "1 bên thấy, 1 bên không": người vào trước đã gửi vị trí từ trước khi
-// người kia vào phòng, nên người vào sau không nhận được lần gửi đầu đó.
-// -> Gửi lại ngay khi có người mới vào, và gửi định kỳ mỗi 2 giây kể cả lúc đứng yên.
-if (room.onUserJoin) room.onUserJoin(() => publish(true));
-if (room.onPeerJoin) room.onPeerJoin(() => publish(true));
-setInterval(() => publish(true), 2000);
+// --- Cửa sổ tường đông: kính lạnh + tuyết ngoài trời ---
+box(0.06, 1.3, 1.9, 0x8aa5bd, 5.96, 1.85, -0.8); // kính (sáng lạnh yếu)
+box(0.09, 1.42, 0.1, 0x3a2817, 5.93, 1.85, -1.73);
+box(0.09, 1.42, 0.1, 0x3a2817, 5.93, 1.85, 0.13);
+box(0.09, 0.1, 2.0, 0x3a2817, 5.93, 2.5, -0.8);
+box(0.09, 0.1, 2.0, 0x3a2817, 5.93, 1.2, -0.8);
+for (let i = 0; i < 12; i++) // chấm tuyết bám kính
+  box(0.03, 0.09, 0.09, 0xffffff, 5.9, 1.35 + (i * 37) % 95 / 100, -1.6 + (i * 29) % 160 / 100, { basic: true });
 
-/* ---------- Điều khiển: phím + joystick cảm ứng ---------- */
+// --- Kệ sách/hàng tường tây ---
+box(0.55, 2.1, 2.5, 0x3a2817, -5.7, 1.05, 0.6);
+addCollider(-5.7, 0.6, 0.4, 1.3);
+const shelfCols = [0xa62b2b, 0x2e7d46, 0xd9a441, 0x4d7dd1, 0x8e5bb5, 0xd97641];
+for (let s = 0; s < 3; s++) {
+  box(0.5, 0.06, 2.3, 0x4a2c17, -5.68, 0.55 + s * 0.62, 0.6);
+  for (let i = 0; i < 6; i++)
+    box(0.3, 0.42, 0.26, shelfCols[(s * 6 + i) % shelfCols.length], -5.66, 0.8 + s * 0.62, -0.35 + i * 0.38);
+}
+
+// --- Cửa ra hiên ở tường nam (sau lưng lúc mới vào) + vòng nguyệt quế + khe sáng lạnh dưới cửa ---
+box(1.15, 2.35, 0.09, 0x4a3525, -3.2, 1.18, 4.95);
+box(0.8, 0.85, 0.04, 0x5b4330, -3.2, 1.65, 4.89);
+box(0.8, 0.7, 0.04, 0x5b4330, -3.2, 0.62, 4.89);
+box(0.14, 2.45, 0.07, 0x3a2817, -2.55, 1.22, 4.94); // nẹp khung cửa bên phải
+box(0.14, 2.45, 0.07, 0x3a2817, -3.85, 1.22, 4.94); // nẹp khung cửa bên trái
+const knob = new THREE.Mesh(new THREE.SphereGeometry(0.06, 6, 5), solid(0xd9a441));
+knob.position.set(-2.82, 1.15, 4.86); scene.add(knob);
+const wreath = new THREE.Mesh(new THREE.TorusGeometry(0.27, 0.075, 6, 9), mat(0x27573a));
+wreath.position.set(-3.2, 1.78, 4.82); scene.add(wreath);
+const bow = new THREE.Mesh(new THREE.SphereGeometry(0.07, 6, 5), solid(0xe5484d));
+bow.position.set(-3.2, 1.5, 4.78); scene.add(bow);
+box(1.05, 0.035, 0.03, 0xbcd6f2, -3.2, 0.03, 4.9, { basic: true }); // ánh sáng lạnh lọt khe cửa
+box(1.3, 0.03, 0.55, 0x33241a, -3.2, 0.02, 4.55);                    // thảm chùi chân
+
+// --- Vòng đèn trang trí dọc tường bắc ---
+for (let i = 0; i < 12; i++) {
+  const bm = solid(bulbCols[i % 4]);
+  const b = new THREE.Mesh(new THREE.SphereGeometry(0.045, 6, 5), bm);
+  b.position.set(-4 + i * 0.72, 2.75 - Math.sin(i * 1.3) * 0.09, -4.93);
+  scene.add(b); bulbMats.push(bm);
+}
+
+/* ================= Điều khiển: WASD/chuột + cảm ứng ================= */
+const player = { x: 0, z: 3.9 };
+let yaw = 0, pitch = 0, bobPhase = 0;
 const keys = new Set();
 addEventListener('keydown', e => {
-  if (['ArrowUp','ArrowDown','ArrowLeft','ArrowRight',' '].includes(e.key)) e.preventDefault();
-  keys.add(e.key.toLowerCase());
+  const k = e.key.toLowerCase();
+  keys.add(k);
+  if (k === 'f') toggleTorch();
+  if (k === 'r') resetView();
 });
 addEventListener('keyup', e => keys.delete(e.key.toLowerCase()));
 
-const stick = document.getElementById('stick'), knob = document.getElementById('knob');
-let stickVec = { x: 0, y: 0 }, stickId = null;
-function setStick(clientX, clientY) {
+function resetView() { yaw = 0; pitch = 0; player.x = 0; player.z = 3.9; }
+
+const torchBtn = document.getElementById('torchBtn');
+function toggleTorch() {
+  torch.visible = !torch.visible;
+  torchBtn.textContent = torch.visible ? '🔦 Đèn pin: BẬT' : '🔦 Đèn pin: TẮT';
+}
+torchBtn.onclick = toggleTorch;
+document.getElementById('resetBtn').onclick = resetView;
+
+// Chuột: bấm vào màn hình để khoá con trỏ (chỉ máy tính), di chuột để nhìn
+canvas.addEventListener('click', () => {
+  if (matchMedia('(pointer:fine)').matches && !document.pointerLockElement)
+    canvas.requestPointerLock();
+});
+document.addEventListener('mousemove', e => {
+  if (!document.pointerLockElement) return;
+  yaw -= e.movementX * 0.0023;
+  pitch = Math.max(-1.25, Math.min(1.25, pitch - e.movementY * 0.0023));
+});
+
+// Vuốt để nhìn (cảm ứng/chuột không khoá): chạm ở bất cứ đâu ngoài joystick
+let lookId = null, lookLast = { x: 0, y: 0 };
+canvas.addEventListener('pointerdown', e => {
+  if (lookId !== null) return;
+  lookId = e.pointerId; lookLast = { x: e.clientX, y: e.clientY };
+  canvas.setPointerCapture(e.pointerId);
+});
+canvas.addEventListener('pointermove', e => {
+  if (e.pointerId !== lookId || document.pointerLockElement) return;
+  yaw -= (e.clientX - lookLast.x) * 0.0045;
+  pitch = Math.max(-1.25, Math.min(1.25, pitch - (e.clientY - lookLast.y) * 0.0045));
+  lookLast = { x: e.clientX, y: e.clientY };
+});
+const endLook = e => { if (e.pointerId === lookId) lookId = null; };
+canvas.addEventListener('pointerup', endLook);
+canvas.addEventListener('pointercancel', endLook);
+
+// Joystick bên trái: đẩy lên = đi thẳng, đẩy ngang = sang trái/phải
+const stick = document.getElementById('stick'), knobEl = document.getElementById('knob');
+let stickId = null, stickVec = { x: 0, y: 0 };
+function setStick(cx, cy) {
   const r = stick.getBoundingClientRect();
-  let dx = clientX - (r.left + r.width / 2), dy = clientY - (r.top + r.height / 2);
-  const len = Math.hypot(dx, dy), max = r.width / 2 - 8;
+  let dx = cx - (r.left + r.width / 2), dy = cy - (r.top + r.height / 2);
+  const len = Math.hypot(dx, dy), max = r.width / 2 - 10;
   if (len > max) { dx = dx / len * max; dy = dy / len * max; }
-  knob.style.transform = `translate(${dx}px,${dy}px)`;
+  knobEl.style.transform = `translate(${dx}px,${dy}px)`;
   stickVec = { x: dx / max, y: dy / max };
 }
-stick.addEventListener('pointerdown', e => { stickId = e.pointerId; stick.setPointerCapture(e.pointerId); setStick(e.clientX, e.clientY); });
+stick.addEventListener('pointerdown', e => {
+  stickId = e.pointerId; stick.setPointerCapture(e.pointerId); setStick(e.clientX, e.clientY);
+});
 stick.addEventListener('pointermove', e => { if (e.pointerId === stickId) setStick(e.clientX, e.clientY); });
 const endStick = e => {
   if (e.pointerId !== stickId) return;
-  stickId = null; stickVec = { x: 0, y: 0 }; knob.style.transform = '';
+  stickId = null; stickVec = { x: 0, y: 0 }; knobEl.style.transform = '';
 };
 stick.addEventListener('pointerup', endStick);
 stick.addEventListener('pointercancel', endStick);
 
-/* ---------- Vật cản (khớp hình vẽ bên dưới) ---------- */
-const OBSTACLES = [
-  { x: 120, y: 40,  w: 170, h: 64 },   // lò sưởi
-  { x: 390, y: 36,  w: 180, h: 70 },   // TV
-  { x: 405, y: 282, w: 150, h: 62 },   // bàn trà
-  { x: 330, y: 392, w: 300, h: 86 },   // sofa
-  { x: 788, y: 52,  w: 118, h: 150 },  // cây thông
-];
-function hitsObstacle(x, y) {
-  return OBSTACLES.some(o =>
-    x + R > o.x && x - R < o.x + o.w && y + R > o.y && y - R < o.y + o.h);
+/* ================= Va chạm: tách trục X/Z để trượt dọc tường ================= */
+const PR = 0.32; // bán kính người
+function blocked(x, z) {
+  if (x < -ROOM.x || x > ROOM.x || z < ROOM.zMin || z > ROOM.zMax) return true;
+  return colliders.some(c => x + PR > c.minX && x - PR < c.maxX && z + PR > c.minZ && z - PR < c.maxZ);
 }
 
-/* ---------- Vòng lặp game ---------- */
+/* ================= Lớp nhiễu hạt PS1 (vẽ lại canvas nhỏ liên tục) ================= */
+const grain = document.getElementById('grain');
+const gctx = grain.getContext('2d');
+function drawGrain() {
+  const img = gctx.createImageData(grain.width, grain.height);
+  const d = img.data;
+  for (let i = 0; i < d.length; i += 4) {
+    const v = (Math.random() * 255) | 0;
+    d[i] = d[i + 1] = d[i + 2] = v; d[i + 3] = 255;
+  }
+  gctx.putImageData(img, 0, 0);
+}
+drawGrain();
+setInterval(drawGrain, 140);
+
+/* ================= Vòng lặp ================= */
 let lastT = performance.now();
 function step(now) {
-  const dt = Math.min((now - lastT) / 1000, 0.05); lastT = now;
-
-  let vx = (keys.has('d') || keys.has('arrowright') ? 1 : 0) - (keys.has('a') || keys.has('arrowleft') ? 1 : 0);
-  let vy = (keys.has('s') || keys.has('arrowdown') ? 1 : 0) - (keys.has('w') || keys.has('arrowup') ? 1 : 0);
-  if (Math.abs(stickVec.x) > 0.12) vx = stickVec.x;
-  if (Math.abs(stickVec.y) > 0.12) vy = stickVec.y;
-  const len = Math.hypot(vx, vy);
-  if (len > 0) {
-    vx /= Math.max(len, 1); vy /= Math.max(len, 1);
-    me.dx = vx; me.dy = vy;
-    const speed = 235;
-    // Tách trục X/Y để trượt dọc theo mép vật cản thay vì kẹt cứng
-    const nx = Math.max(R + 6, Math.min(W - R - 6, me.x + vx * speed * dt));
-    if (!hitsObstacle(nx, me.y)) me.x = nx;
-    const ny = Math.max(R + 6, Math.min(H - R - 6, me.y + vy * speed * dt));
-    if (!hitsObstacle(me.x, ny)) me.y = ny;
-    publish(false);
-  }
-
-  // Người khác: chạy dần tới vị trí đích (nội suy) nên nhìn mượt dù mạng gửi theo nhịp
-  for (const p of remotes.values()) {
-    p.x += (p.tx - p.x) * 0.18;
-    p.y += (p.ty - p.y) * 0.18;
-    p.dx = p.tx - p.x; p.dy = p.ty - p.y;
-  }
-
-  syncFromRoom(now);
-  draw();
   requestAnimationFrame(step);
-}
+  const dt = Math.min((now - lastT) / 1000, 0.05); lastT = now;
+  const t = now / 1000;
 
-/* ---------- Vẽ phòng Noel 2D (Canvas) ---------- */
-function roundRect(x, y, w, h, r) {
-  ctx.beginPath();
-  ctx.roundRect(x, y, w, h, r);
-}
-function drawRoom() {
-  // Sàn gỗ
-  ctx.fillStyle = '#7a4a28'; ctx.fillRect(0, 0, W, H);
-  ctx.strokeStyle = 'rgba(0,0,0,.18)'; ctx.lineWidth = 2;
-  for (let x = 0; x <= W; x += 80) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke(); }
-  // Tường trên
-  ctx.fillStyle = '#a63d40'; ctx.fillRect(0, 0, W, 30);
-  ctx.fillStyle = 'rgba(255,255,255,.85)';
-  for (let x = 10; x < W; x += 34) { ctx.beginPath(); ctx.arc(x, 15, 5, 0, 7); ctx.fill(); }
-  // Thảm giữa phòng
-  ctx.fillStyle = '#8e2f32'; roundRect(250, 250, 460, 230, 24); ctx.fill();
-  ctx.strokeStyle = '#e8c37a'; ctx.lineWidth = 4; roundRect(266, 266, 428, 198, 18); ctx.stroke();
-
-  // Lò sưởi + lửa
-  ctx.fillStyle = '#5b3a2a'; roundRect(120, 40, 170, 64, 8); ctx.fill();
-  ctx.fillStyle = '#2b1a10'; roundRect(138, 58, 134, 38, 6); ctx.fill();
-  ctx.fillStyle = '#ff9a3d';
-  for (const [fx, fh] of [[165, 22], [205, 30], [245, 20]]) {
-    ctx.beginPath(); ctx.moveTo(fx - 13, 94); ctx.lineTo(fx, 94 - fh); ctx.lineTo(fx + 13, 94); ctx.fill();
-  }
-  // TV
-  ctx.fillStyle = '#191919'; roundRect(390, 36, 180, 70, 8); ctx.fill();
-  ctx.fillStyle = '#33506b'; roundRect(398, 44, 164, 46, 5); ctx.fill();
-  ctx.fillStyle = 'rgba(255,255,255,.75)'; ctx.font = 'bold 15px system-ui'; ctx.textAlign = 'center';
-  ctx.fillText('📺', 480, 74);
-
-  // Cửa sổ + tuyết
-  ctx.fillStyle = '#cfe8ff'; roundRect(610, 34, 130, 84, 8); ctx.fill();
-  ctx.strokeStyle = '#5b3a2a'; ctx.lineWidth = 5; roundRect(610, 34, 130, 84, 8); ctx.stroke();
-  ctx.beginPath(); ctx.moveTo(675, 34); ctx.lineTo(675, 118); ctx.moveTo(610, 76); ctx.lineTo(740, 76); ctx.stroke();
-  ctx.fillStyle = '#ffffff';
-  for (let i = 0; i < 14; i++) { ctx.beginPath(); ctx.arc(618 + (i * 53) % 124, 42 + (i * 31) % 68, 3, 0, 7); ctx.fill(); }
-
-  // Cây thông + đèn + sao
-  ctx.fillStyle = '#6b4426'; ctx.fillRect(838, 176, 18, 26);
-  ctx.fillStyle = '#2e7d46';
-  for (const [cy, cw] of [[70, 118], [110, 96], [150, 72]]) {
-    ctx.beginPath(); ctx.moveTo(847 - cw / 2, cy + 34); ctx.lineTo(847, cy - 26); ctx.lineTo(847 + cw / 2, cy + 34); ctx.fill();
-  }
-  ctx.fillStyle = '#ffd34d'; ctx.font = '22px system-ui'; ctx.fillText('★', 847, 52);
-  const bulbColors = ['#ff5b5b', '#ffd34d', '#5bc0ff', '#ff9a3d'];
-  for (let i = 0; i < 10; i++) {
-    ctx.fillStyle = bulbColors[i % 4];
-    ctx.beginPath(); ctx.arc(812 + (i * 37) % 72, 84 + (i * 23) % 80, 5, 0, 7); ctx.fill();
+  // Hướng đi theo yaw (camera nhìn -Z khi yaw=0)
+  const fwd = { x: -Math.sin(yaw), z: -Math.cos(yaw) };
+  const right = { x: Math.cos(yaw), z: -Math.sin(yaw) };
+  let ix = (keys.has('d') ? 1 : 0) - (keys.has('a') ? 1 : 0);
+  let iz = (keys.has('w') ? 1 : 0) - (keys.has('s') ? 1 : 0);
+  if (Math.abs(stickVec.x) > 0.12) ix = stickVec.x;
+  if (Math.abs(stickVec.y) > 0.12) iz = -stickVec.y;
+  const len = Math.hypot(ix, iz);
+  const moving = len > 0.05;
+  if (moving) {
+    const n = Math.max(len, 1);
+    const mx = (right.x * ix + fwd.x * iz) / n * 2.6 * dt;
+    const mz = (right.z * ix + fwd.z * iz) / n * 2.6 * dt;
+    if (!blocked(player.x + mx, player.z)) player.x += mx;
+    if (!blocked(player.x, player.z + mz)) player.z += mz;
+    bobPhase += dt * 7.5;
   }
 
-  // Bàn trà
-  ctx.fillStyle = '#4a2c17'; roundRect(405, 282, 150, 62, 10); ctx.fill();
-  ctx.fillStyle = '#e5484d'; roundRect(448, 296, 64, 34, 6); ctx.fill();
-  ctx.strokeStyle = '#ffd34d'; ctx.lineWidth = 2; roundRect(448, 296, 64, 34, 6); ctx.stroke();
+  camera.position.set(player.x, 1.6 + (moving ? Math.sin(bobPhase) * 0.03 : 0), player.z);
+  camera.rotation.set(pitch, yaw, 0);
 
-  // Sofa
-  ctx.fillStyle = '#b0413e'; roundRect(330, 392, 300, 86, 18); ctx.fill();
-  ctx.fillStyle = '#c24b47'; roundRect(346, 406, 268, 40, 12); ctx.fill();
-  ctx.fillStyle = '#a63d40';
-  roundRect(330, 392, 44, 86, 16); ctx.fill(); roundRect(586, 392, 44, 86, 16); ctx.fill();
+  // Lửa bập bùng + màn hình TV chớp nhẹ như băng cũ, đèn cây nhấp nháy chậm
+  fireLight.intensity = 13 + Math.sin(t * 11) * 1.6 + Math.random() * 1.6;
+  for (let i = 0; i < flames.length; i++)
+    flames[i].scale.y = 1 + Math.sin(t * 12 + i * 2.1) * 0.22;
+  screenMat.color.setHex(Math.random() < 0.04 ? 0x24344a : 0x162231);
+  const phase = Math.floor(t * 1.6) % 2;
+  star.rotation.y = t * 0.8;
+  star.scale.setScalar(1 + Math.sin(t * 3) * 0.12);
+  // Đặt lại màu gốc mỗi khung rồi mới làm tối bóng thuộc nhóm đang "tắt" —
+  // tránh nhân tối dồn lại khiến đèn đen dần theo thời gian.
+  bulbMats.forEach((m, i) => {
+    m.color.setHex(bulbCols[i % 4]);
+    if ((i % 2) === phase) m.color.multiplyScalar(0.4);
+  });
+
+  renderer.render(scene, camera);
 }
-
-/* ---------- Vẽ 1 người: thân tròn + đầu + mũ Noel + bảng tên ---------- */
-function drawPlayer(p, isMe) {
-  const { x, y } = p;
-  ctx.fillStyle = 'rgba(0,0,0,.28)';
-  ctx.beginPath(); ctx.ellipse(x, y + 16, 20, 8, 0, 0, 7); ctx.fill();
-  // Thân áo
-  ctx.fillStyle = p.color;
-  ctx.beginPath(); ctx.arc(x, y + 6, R, 0, 7); ctx.fill();
-  // Đầu
-  ctx.fillStyle = '#ffd9b0';
-  ctx.beginPath(); ctx.arc(x, y - 6, 12, 0, 7); ctx.fill();
-  // Mắt nhìn theo hướng đi
-  const ex = Math.max(-3, Math.min(3, (p.dx || 0) * 4));
-  const ey = Math.max(-2, Math.min(3, (p.dy || 0) * 4));
-  ctx.fillStyle = '#262626';
-  ctx.beginPath(); ctx.arc(x - 4 + ex, y - 7 + ey, 1.8, 0, 7); ctx.fill();
-  ctx.beginPath(); ctx.arc(x + 4 + ex, y - 7 + ey, 1.8, 0, 7); ctx.fill();
-  // Mũ Noel
-  ctx.fillStyle = '#d63b3b';
-  ctx.beginPath(); ctx.moveTo(x - 13, y - 13); ctx.lineTo(x + 13, y - 13); ctx.lineTo(x + 4, y - 30); ctx.fill();
-  ctx.fillStyle = '#fff';
-  ctx.beginPath(); ctx.arc(x + 4, y - 30, 5, 0, 7); ctx.fill();
-  roundRect(x - 14, y - 16, 28, 7, 3); ctx.fill();
-  // Bảng tên
-  const label = p.name + (isMe ? ' (bạn)' : '');
-  ctx.font = 'bold 13px system-ui';
-  const tw = ctx.measureText(label).width + 14;
-  ctx.fillStyle = 'rgba(0,0,0,.55)'; roundRect(x - tw / 2, y - 52, tw, 20, 10); ctx.fill();
-  ctx.fillStyle = '#fff'; ctx.fillText(label, x, y - 38);
-}
-
-function draw() {
-  drawRoom();
-  const others = [...remotes.values()].sort((a, b) => a.y - b.y);
-  for (const p of others) drawPlayer(p, false);
-  drawPlayer(me, true);
-}
-
 requestAnimationFrame(step);
 </script>
 </body>
