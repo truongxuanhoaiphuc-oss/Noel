@@ -1,0 +1,536 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover" />
+<title>PoC Online — 2 người thấy nhau di chuyển</title>
+<style>
+  :root{ --glass: rgba(22,15,10,.68); --line: rgba(255,200,150,.24); --txt:#ffeedd; }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;height:100%;overflow:hidden;background:#181008;color:var(--txt);
+    font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;user-select:none}
+  canvas{display:block;position:fixed;inset:0;touch-action:none}
+
+  #boot{position:fixed;inset:0;z-index:30;display:flex;flex-direction:column;align-items:center;
+    justify-content:center;gap:10px;background:radial-gradient(circle at 50% 45%,#2a1a10 0%,#0b0705 75%);
+    transition:opacity .6s;text-align:center;padding:20px}
+  #boot.hide{opacity:0;pointer-events:none}
+  #boot h1{margin:0;font-size:clamp(18px,5vw,26px);color:#ffd9a8}
+  #boot p{margin:0;font-size:13px;color:#c9a98a;max-width:520px;line-height:1.5}
+
+  #hud{position:fixed;left:12px;top:calc(12px + env(safe-area-inset-top));z-index:8;max-width:78vw;
+    padding:9px 14px;border-radius:12px;background:var(--glass);border:1px solid var(--line);
+    font-size:12.5px;line-height:1.45;color:#ffdfae}
+  #hud b{color:#fff0d8}
+
+  #help{position:fixed;left:50%;top:calc(64px + env(safe-area-inset-top));transform:translateX(-50%);
+    width:min(560px,92vw);z-index:20;padding:16px 18px;border-radius:16px;background:rgba(24,14,8,.96);
+    border:1px solid rgba(255,205,150,.4);font-size:13px;line-height:1.55;color:#ffe9cf;display:none}
+  #help.show{display:block}
+  #help h2{margin:0 0 8px;font-size:16px;color:#ffd9a8}
+  #help code{background:rgba(255,220,170,.14);padding:1px 6px;border-radius:6px}
+  #help button{margin-top:10px;padding:9px 16px;border-radius:10px;border:1px solid rgba(255,215,170,.5);
+    background:rgba(122,44,32,.85);color:#ffe9cf;font-weight:700;font-size:13px}
+
+  .stick{position:fixed;left:calc(18px + env(safe-area-inset-left));bottom:calc(26px + env(safe-area-inset-bottom));
+    width:116px;height:116px;border-radius:50%;background:rgba(28,18,10,.42);
+    border:1px solid rgba(255,205,150,.28);z-index:7;touch-action:none}
+  .stick .knob{position:absolute;left:50%;top:50%;width:52px;height:52px;border-radius:50%;
+    transform:translate(-50%,-50%);background:rgba(255,214,160,.5);
+    border:1px solid rgba(255,235,205,.7);box-shadow:0 2px 10px rgba(0,0,0,.35)}
+  .hint{position:fixed;right:12px;bottom:calc(26px + env(safe-area-inset-bottom));z-index:7;max-width:44vw;
+    padding:8px 12px;border-radius:10px;background:var(--glass);border:1px solid var(--line);
+    font-size:11.5px;color:#c9a98a;text-align:right;line-height:1.45}
+</style>
+</head>
+<body>
+
+<div id="boot">
+  <h1>🎄 PoC chơi online — phòng Noel</h1>
+  <p id="bootText">Đang chuẩn bị phòng…</p>
+</div>
+
+<div id="hud">Chưa vào phòng…</div>
+
+<div id="help">
+  <h2>Cần 1 bước của bạn: lấy `gameId` miễn phí</h2>
+  <div>
+    1. Mở <b>https://dev.joinplayroom.com</b> → nhập email ở mục Dev mode → bấm link đăng nhập trong email.<br>
+    2. Chọn gói <b>Free</b> (không cần thẻ, không cần API key).<br>
+    3. Bấm <b>+ New Project</b>, đặt tên chỉ gồm chữ/số → mở project → tab <b>Configuration → General</b> → copy <b>gameId</b>.<br>
+    4. Dán vào dòng <code>const GAME_ID = ''</code> ở đầu script trong file này (hoặc thêm <code>?gameId=XXXX</code> vào cuối URL khi mở).<br>
+    5. File này cần mở bằng <b>1 URL chung</b> cho cả 2 máy (mở file:// trên từng máy sẽ không thấy nhau): dễ nhất là mở thử trong cùng Wi-Fi bằng server tĩnh, hoặc tải lên GitHub Pages/Netlify miễn phí. Máy thứ nhất tạo phòng trong lobby của Playroom rồi gửi link phòng cho máy thứ hai.
+  </div>
+  <button id="helpClose">Đóng — để tôi xem demo 1 máy trước</button>
+</div>
+
+<div class="stick" id="stick"><div class="knob" id="knob"></div></div>
+<div class="hint">Joystick trái / phím WASD để đi<br>PoC: chưa có cốt truyện, chưa ngồi/đứng</div>
+
+<script>
+window.addEventListener('error', function(e){
+  var box = document.getElementById('errbox');
+  if (!box) { box = document.createElement('div'); box.id='errbox';
+    box.style.cssText='position:fixed;left:8px;right:8px;bottom:8px;z-index:99999;max-height:45vh;overflow:auto;white-space:pre-wrap;font:12px/1.4 monospace;background:rgba(120,0,0,.9);color:#fff;padding:10px;border-radius:10px';
+    (document.body||document.documentElement).appendChild(box); }
+  box.textContent += (box.textContent?'\n\n':'') + (e.message||e.error||e) + (e.filename?('\n'+e.filename+':'+e.lineno+':'+e.colno):'');
+}, true);
+window.addEventListener('unhandledrejection', function(e){
+  var msg = (e.reason && (e.reason.stack||e.reason.message)) || String(e.reason);
+  var box = document.getElementById('errbox');
+  if (!box) { box = document.createElement('div'); box.id='errbox';
+    box.style.cssText='position:fixed;left:8px;right:8px;bottom:8px;z-index:99999;max-height:45vh;overflow:auto;white-space:pre-wrap;font:12px/1.4 monospace;background:rgba(120,0,0,.9);color:#fff;padding:10px;border-radius:10px';
+    (document.body||document.documentElement).appendChild(box); }
+  box.textContent += (box.textContent?'\n\n':'') + 'Promise: ' + msg;
+});
+</script>
+<!-- Playroom Kit bản UMD (global Playroom), ghim phiên bản 0.0.97 -->
+<script src="https://unpkg.com/playroomkit@0.0.97/multiplayer.full.umd.js" crossorigin="anonymous"></script>
+
+<script type="importmap">
+{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js" } }
+</script>
+
+<script type="module">
+import * as THREE from 'three';
+
+/* =========================================================
+   CẤU HÌNH — bạn dán gameId lấy từ dev.joinplayroom.com vào đây
+   (hoặc mở link dạng .../?gameId=XXXX). Để trống = chạy demo 1 máy.
+   gameId không phải API key bí mật; docs Playroom: không cần API key, chỉ cần gameId.
+   ========================================================= */
+const GAME_ID = new URLSearchParams(location.search).get('gameId') || '';
+const DEMO = !GAME_ID || location.search.includes('demo');   // ?demo ép xem demo 1 máy kể cả đã có gameId
+
+const hudEl = document.getElementById('hud');
+const bootEl = document.getElementById('boot');
+const bootTextEl = document.getElementById('bootText');
+const helpEl = document.getElementById('help');
+function setHud(html){ hudEl.innerHTML = html; }
+document.getElementById('helpClose').onclick = () => helpEl.classList.remove('show');
+
+/* =========================================================
+   1. CẢNH PHÒNG NOEL (bản rút gọn của ban-qua-noel, góc nhìn tổng quan cố định)
+   ========================================================= */
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x120b07);
+
+const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 1.5));
+renderer.setSize(innerWidth, innerHeight);
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.shadowMap.enabled = false;
+document.body.appendChild(renderer.domElement);
+
+const camera = new THREE.PerspectiveCamera(50, innerWidth / innerHeight, 0.05, 60);
+camera.position.set(0, 4.4, 5.6);
+camera.lookAt(0, 0.3, -0.6);
+
+scene.add(new THREE.HemisphereLight(0x6b4a30, 0x140d08, 0.85));
+const key = new THREE.DirectionalLight(0xffd0a0, 0.9);
+key.position.set(2.5, 4, 2.5);
+scene.add(key);
+const fireLight = new THREE.PointLight(0xff7a2a, 8, 8, 2);
+fireLight.position.set(-2.5, 1.0, -2.2);
+scene.add(fireLight);
+
+function std(color, rough){
+  return new THREE.MeshStandardMaterial({ color, roughness: rough === undefined ? 0.9 : rough });
+}
+function mkBox(w, h, d, mat, x, y, z, parent){
+  const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+  m.position.set(x, y, z);
+  (parent || scene).add(m);
+  return m;
+}
+function makeTex(w, h, draw){
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  draw(c.getContext('2d'), w, h);
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+const floorTex = makeTex(256, 256, (ctx, w, h) => {
+  ctx.fillStyle = '#5a3d27'; ctx.fillRect(0, 0, w, h);
+  const plank = h / 5;
+  for (let i = 0; i < 5; i++){
+    const y = i * plank, tone = 24 + Math.random() * 24;
+    ctx.fillStyle = 'rgb(' + (86 + tone) + ',' + (56 + tone * 0.7) + ',' + (34 + tone * 0.5) + ')';
+    ctx.fillRect(0, y, w, plank - 2);
+    ctx.fillStyle = 'rgba(20,12,6,.5)'; ctx.fillRect(0, y + plank - 2, w, 2);
+  }
+});
+floorTex.repeat.set(3, 3);
+
+const floor = new THREE.Mesh(new THREE.PlaneGeometry(7.6, 6.2),
+  new THREE.MeshStandardMaterial({ map: floorTex, roughness: 0.9 }));
+floor.rotation.x = -Math.PI / 2;
+floor.position.set(0, 0, 0.1);
+scene.add(floor);
+
+const wallMat = std(0xcbae8b, 0.95);
+const backWall = new THREE.Mesh(new THREE.PlaneGeometry(7.6, 2.9), wallMat);
+backWall.position.set(0, 1.45, -3.0);
+scene.add(backWall);
+const leftWall = new THREE.Mesh(new THREE.PlaneGeometry(6.2, 2.9), wallMat);
+leftWall.position.set(-3.8, 1.45, 0.1);
+leftWall.rotation.y = Math.PI / 2;
+scene.add(leftWall);
+
+// thảm đỏ giữa phòng
+const rug = new THREE.Mesh(new THREE.PlaneGeometry(3.4, 2.6), std(0x6d1f22, 0.95));
+rug.rotation.x = -Math.PI / 2;
+rug.position.set(0, 0.005, 0.1);
+scene.add(rug);
+
+// bàn giữa phòng (vật cản hộp duy nhất ở bản PoC)
+mkBox(2.3, 0.07, 1.5, std(0x4a3220, 0.85), 0, 0.72, 0.05);
+for (const sx of [-1.0, 1.0]) for (const sz of [-0.45, 0.6])
+  mkBox(0.1, 0.68, 0.1, std(0x4a3220, 0.9), sx, 0.34, 0.05 + sz);
+// hộp quà trên bàn để nhận diện phòng
+mkBox(0.5, 0.3, 0.4, std(0xb78f63, 0.9), 0, 0.9, 0.05);
+mkBox(0.54, 0.08, 0.1, std(0x6b0f1a, 0.6), 0, 1.02, 0.05);
+
+// lò sưởi đơn giản ở tường sau bên trái (vật cản hộp thứ hai)
+mkBox(1.5, 1.7, 0.45, std(0x6f6459, 0.95), -2.5, 0.85, -2.78);
+mkBox(0.85, 0.6, 0.08, std(0x1a1310, 1), -2.5, 0.45, -2.52);
+const flame = new THREE.Mesh(new THREE.ConeGeometry(0.14, 0.4, 8),
+  new THREE.MeshStandardMaterial({ color: 0xffb060, emissive: 0xff7a20, emissiveIntensity: 2, roughness: 0.5 }));
+flame.position.set(-2.5, 0.42, -2.42);
+scene.add(flame);
+
+// cửa sổ xanh tuyết ở tường sau bên phải
+mkBox(1.4, 1.6, 0.08, std(0x4b3320, 0.9), 1.6, 1.55, -2.97);
+const glassPane = new THREE.Mesh(new THREE.PlaneGeometry(1.2, 1.4),
+  new THREE.MeshBasicMaterial({ color: 0x2a4a72 }));
+glassPane.position.set(1.6, 1.55, -2.92);
+scene.add(glassPane);
+
+// cây thông nhỏ góc phải sau (vật cản tròn)
+(function tree(){
+  const g = new THREE.Group();
+  const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.09, 0.36, 8), std(0x4a2f1a, 0.95));
+  trunk.position.y = 0.18; g.add(trunk);
+  const layers = [[0.58, 0.52, 0.52], [0.44, 0.46, 0.84], [0.3, 0.4, 1.12], [0.18, 0.34, 1.36]];
+  layers.forEach((L) => {
+    const c = new THREE.Mesh(new THREE.ConeGeometry(L[0], L[1], 12), std(0x1d5c33, 0.9));
+    c.position.y = L[2]; g.add(c);
+  });
+  const star = new THREE.Mesh(new THREE.OctahedronGeometry(0.07),
+    new THREE.MeshStandardMaterial({ color: 0xffd77a, emissive: 0xffb040, emissiveIntensity: 2, roughness: 0.4 }));
+  star.position.y = 1.62; g.add(star);
+  g.position.set(2.9, 0, -2.2);
+  scene.add(g);
+})();
+
+/* =========================================================
+   2. AVATAR NGƯỜI CHƠI (thân + đầu + mũ Noel + bảng tên)
+   ========================================================= */
+function safeColor(hex, fallback){
+  const s = String(hex || '').trim().replace('#', '');
+  return /^[0-9a-f]{6}$/i.test(s) ? ('#' + s) : fallback;
+}
+function nameSprite(name){
+  const c = document.createElement('canvas'); c.width = 256; c.height = 64;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = 'rgba(16,10,6,.55)';
+  ctx.fillRect(18, 10, 220, 44);
+  ctx.strokeStyle = 'rgba(255,210,150,.7)'; ctx.lineWidth = 3;
+  ctx.strokeRect(18, 10, 220, 44);
+  ctx.fillStyle = '#ffe9cf';
+  ctx.font = 'bold 30px sans-serif';
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillText(String(name || '???').slice(0, 14), 128, 34);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  const spr = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false }));
+  spr.scale.set(1.15, 0.29, 1);
+  spr.position.y = 1.98;
+  return spr;
+}
+function buildAvatar(colorHex, name){
+  const g = new THREE.Group();
+  const body = new THREE.Mesh(new THREE.CylinderGeometry(0.21, 0.26, 0.85, 14),
+    new THREE.MeshStandardMaterial({ color: safeColor(colorHex, '#c0273a'), roughness: 0.8 }));
+  body.position.y = 0.62;
+  g.add(body);
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.21, 16, 12), std(0xf2c9a0, 0.7));
+  head.position.y = 1.28;
+  g.add(head);
+  const hat = new THREE.Mesh(new THREE.ConeGeometry(0.23, 0.42, 14), std(0xa3202c, 0.9));
+  hat.position.y = 1.6;
+  hat.rotation.z = 0.18;
+  g.add(hat);
+  const brim = new THREE.Mesh(new THREE.TorusGeometry(0.2, 0.055, 8, 16), std(0xf6f0e4, 0.95));
+  brim.rotation.x = Math.PI / 2;
+  brim.position.y = 1.42;
+  g.add(brim);
+  g.add(nameSprite(name));
+  scene.add(g);
+  return g;
+}
+
+/* =========================================================
+   3. DI CHUYỂN: joystick + WASD, host mô phỏng vị trí (mẫu Playroom)
+   ========================================================= */
+const BOUNDS = { minX: -3.4, maxX: 3.4, minZ: -2.78, maxZ: 2.85 };
+const TABLE_BOX = { x0: -1.3, x1: 1.3, z0: -0.85, z1: 0.95 };
+// vòng cây r=0.58 chạm đúng giới hạn tường sau (minZ=-2.78): lớn hơn sẽ lấn ra sau tường rồi bị kẹp ngược vào trong
+const TREE_CIRCLE = { x: 2.9, z: -2.2, r: 0.58 };
+const FIRE_BOX = { x0: -3.35, x1: -1.65, z0: -2.78, z1: -2.4 };
+const SPEED = 2.2;        // m/s ở bản PoC (phòng nhỏ, nhìn cho rõ)
+function clampPos(p){
+  p.x = Math.max(BOUNDS.minX, Math.min(BOUNDS.maxX, p.x));
+  p.z = Math.max(BOUNDS.minZ, Math.min(BOUNDS.maxZ, p.z));
+  for (const b of [TABLE_BOX, FIRE_BOX]){
+    if (p.x > b.x0 && p.x < b.x1 && p.z > b.z0 && p.z < b.z1){
+      const dl = p.x - b.x0, dr = b.x1 - p.x, db = p.z - b.z0, df = b.z1 - p.z;
+      const m = Math.min(dl, dr, db, df);
+      if (m === dl) p.x = b.x0; else if (m === dr) p.x = b.x1;
+      else if (m === db) p.z = b.z0; else p.z = b.z1;
+    }
+  }
+  const dx = p.x - TREE_CIRCLE.x, dz = p.z - TREE_CIRCLE.z, d = Math.hypot(dx, dz);
+  if (d < TREE_CIRCLE.r && d > 0.0001){
+    p.x = TREE_CIRCLE.x + dx / d * TREE_CIRCLE.r;
+    p.z = TREE_CIRCLE.z + dz / d * TREE_CIRCLE.r;
+  }
+}
+
+const stickEl = document.getElementById('stick');
+const knobEl = document.getElementById('knob');
+const joy = { active: false, id: -1, cx: 0, cy: 0, x: 0, z: 0 };
+function setKnob(x, y){ knobEl.style.transform = 'translate(calc(-50% + ' + x + 'px), calc(-50% + ' + y + 'px))'; }
+function resetJoy(){
+  joy.active = false; joy.id = -1; joy.x = 0; joy.z = 0; setKnob(0, 0);
+}
+stickEl.addEventListener('pointerdown', (e) => {
+  if (joy.active) return;
+  joy.active = true; joy.id = e.pointerId;
+  const r = stickEl.getBoundingClientRect();
+  joy.cx = r.left + r.width / 2; joy.cy = r.top + r.height / 2;
+  try { stickEl.setPointerCapture(e.pointerId); } catch (_) {}
+  e.stopPropagation();
+});
+stickEl.addEventListener('pointermove', (e) => {
+  if (!joy.active || e.pointerId !== joy.id) return;
+  const maxR = 34, DEAD = 0.15;
+  let dx = e.clientX - joy.cx, dy = e.clientY - joy.cy;
+  const len = Math.hypot(dx, dy) || 1;
+  const cl = Math.min(len, maxR);
+  setKnob(dx / len * cl, dy / len * cl);
+  const mag = cl / maxR;
+  const m = mag <= DEAD ? 0 : (mag - DEAD) / (1 - DEAD);
+  joy.x = dx / len * m;      // phải +
+  joy.z = dy / len * m;      // xuống màn hình = +z (về phía camera), lên = -z
+  e.stopPropagation();
+});
+function endJoy(e){
+  if (!joy.active || e.pointerId !== joy.id) return;
+  resetJoy(); e.stopPropagation();
+}
+stickEl.addEventListener('pointerup', endJoy);
+stickEl.addEventListener('pointercancel', endJoy);
+
+// phím WASD/mũi tên cho máy tính (test nhanh 2 cửa sổ trình duyệt)
+const keys = {};
+addEventListener('keydown', (e) => { keys[e.key.toLowerCase()] = true; });
+addEventListener('keyup', (e) => { keys[e.key.toLowerCase()] = false; });
+function inputDir(){
+  let x = joy.x, z = joy.z;
+  if (keys['a'] || keys['arrowleft']) x -= 1;
+  if (keys['d'] || keys['arrowright']) x += 1;
+  if (keys['w'] || keys['arrowup']) z -= 1;
+  if (keys['s'] || keys['arrowdown']) z += 1;
+  const l = Math.hypot(x, z);
+  if (l > 1){ x /= l; z /= l; }
+  return { x, z };
+}
+
+/* =========================================================
+   4. NGƯỜI CHƠI + VÒNG LẶP
+   - Online: mỗi người chỉ gửi hướng joystick (dir) lên state của mình;
+     HOST tính vị trí thật và ghi vào state 'pos'; mọi máy nội suy tới pos đó.
+   - Demo: không mạng, mình tự đi + 1 bot đi vòng quanh bàn.
+   ========================================================= */
+const SPAWNS = [
+  { x: -1.9, z: 2.1 }, { x: 1.9, z: 2.1 },
+  { x: -1.9, z: -1.7 }, { x: 1.9, z: -1.7 }
+];
+const players = new Map();   // id -> { state, mesh, target:{x,z}, lastX,lastZ }
+let online = false, isHostPlayer = false, spawnCount = 0;
+let demoLocal = null, demoBot = null;
+let syncTimer = 0, dirTimer = 0, lastSentDir = { x: 99, z: 99 };
+
+function addOnlinePlayer(state){
+  const profile = state.getProfile ? state.getProfile() : {};
+  const mesh = buildAvatar(profile.color && profile.color.hex, profile.name);
+  // đặt tạm avatar ở điểm sinh theo thứ tự vào phòng, tránh trượt từ gốc tọa độ khi host chưa kịp gán pos
+  const s0 = SPAWNS[(players.size) % SPAWNS.length];
+  mesh.position.set(s0.x, 0, s0.z);
+  const rec = { state, mesh, target: { x: s0.x, z: s0.z }, lx: s0.x, lz: s0.z };
+  players.set(state.id, rec);
+  state.onQuit(() => {
+    scene.remove(mesh);
+    players.delete(state.id);
+    refreshHud();
+  });
+  refreshHud();
+  return rec;
+}
+function refreshHud(){
+  if (DEMO){
+    setHud('<b>DEMO 1 MÁY</b> — chưa nối mạng thật.<br>Bạn đi bằng joystick/WASD, nhân vật xanh là bot đi vòng cho dễ hình dung.<br>Muốn chơi 2 máy thật: dán gameId + mở bằng 1 URL chung (nút hướng dẫn ở lần mở đầu).');
+    return;
+  }
+  let code = '';
+  try { code = Playroom.getRoomCode() || ''; } catch (_) {}
+  const names = [...players.values()].map((r) => {
+    const p = r.state.getProfile ? r.state.getProfile() : {};
+    return (p.name || '???');
+  });
+  setHud('<b>Chế độ online</b> — ' + (isHostPlayer ? 'bạn là HOST (máy này tính vị trí)' : 'bạn là khách (host đang tính vị trí)') +
+    (code ? '<br>Mã phòng: <b>' + code + '</b>' : '') +
+    '<br>Trong phòng (' + players.size + '): ' + names.join(', '));
+}
+
+function startDemo(){
+  const local = buildAvatar(DEMO ? '#e74c3c' : '#e74c3c', 'Bạn (demo)');
+  local.position.set(0, 0, 2.1);
+  demoLocal = { mesh: local, pos: { x: 0, z: 2.1 } };
+  const bot = buildAvatar('#3498db', 'BOT đi vòng');
+  bot.position.set(-2.4, 0, 0);
+  demoBot = { mesh: bot, pos: { x: -2.4, z: 0 } };
+  refreshHud();
+}
+
+const clock = new THREE.Clock();
+let elapsed = 0;
+function animate(){
+  requestAnimationFrame(animate);
+  const dt = Math.min(clock.getDelta(), 0.05);
+  elapsed += dt;
+  flame.scale.set(1, 1 + Math.sin(elapsed * 9) * 0.12, 1);
+  fireLight.intensity = 8 + Math.sin(elapsed * 11) * 1.2;
+
+  if (DEMO){
+    if (demoLocal){
+      const d = inputDir();
+      demoLocal.pos.x += d.x * SPEED * dt;
+      demoLocal.pos.z += d.z * SPEED * dt;
+      clampPos(demoLocal.pos);
+      demoLocal.mesh.position.set(demoLocal.pos.x, 0, demoLocal.pos.z);
+      if (Math.hypot(d.x, d.z) > 0.05)
+        demoLocal.mesh.rotation.y = Math.atan2(d.x, d.z);
+    }
+    if (demoBot){
+      const a = elapsed * 0.35;
+      demoBot.pos.x = Math.sin(a) * 2.4;
+      demoBot.pos.z = Math.cos(a) * 1.55 + 0.1;
+      clampPos(demoBot.pos);
+      const nx = Math.cos(a) * 0.35, nz = -Math.sin(a) * 0.35;
+      demoBot.mesh.position.set(demoBot.pos.x, 0, demoBot.pos.z);
+      demoBot.mesh.rotation.y = Math.atan2(nx, nz);
+    }
+  } else if (online){
+    // gửi hướng đi của mình (đổi mới đáng kể, hoặc nhịp 120ms khi đang giữ)
+    const d = inputDir();
+    dirTimer += dt;
+    if (dirTimer > 0.12 || Math.hypot(d.x - lastSentDir.x, d.z - lastSentDir.z) > 0.05){
+      dirTimer = 0;
+      lastSentDir = d;
+      try { Playroom.myPlayer().setState('dir', d); } catch (_) {}
+    }
+    // host tính vị trí thật cho mọi người, ghi 'pos' ở nhịp 20Hz
+    if (isHostPlayer){
+      syncTimer += dt;
+      if (syncTimer >= 0.05){
+        syncTimer = 0;
+        for (const rec of players.values()){
+          const dir = rec.state.getState('dir') || { x: 0, z: 0 };
+          const pos = rec.state.getState('pos') || { x: 0, z: 2 };
+          pos.x += (dir.x || 0) * SPEED * 0.05;
+          pos.z += (dir.z || 0) * SPEED * 0.05;
+          clampPos(pos);
+          rec.state.setState('pos', pos);
+        }
+      }
+    }
+    // mọi máy: nội suy avatar tới 'pos' gần nhất để đi mượt dù mạng cập nhật 20Hz
+    const k = 1 - Math.exp(-10 * dt);
+    for (const rec of players.values()){
+      const pos = rec.state.getState('pos');
+      if (pos) rec.target = pos;
+      rec.mesh.position.x += (rec.target.x - rec.mesh.position.x) * k;
+      rec.mesh.position.z += (rec.target.z - rec.mesh.position.z) * k;
+      const mx = rec.mesh.position.x - rec.lx, mz = rec.mesh.position.z - rec.lz;
+      if (Math.hypot(mx, mz) > 0.0004 && Math.hypot(mx, mz) < 0.2)
+        rec.mesh.rotation.y = Math.atan2(mx, mz);
+      rec.lx = rec.mesh.position.x; rec.lz = rec.mesh.position.z;
+    }
+  }
+
+  renderer.render(scene, camera);
+}
+
+addEventListener('resize', () => {
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+});
+
+/* =========================================================
+   5. KHỞI TẠO: demo nếu chưa có gameId, ngược lại vào lobby Playroom
+   ========================================================= */
+startDemo();   // dựng sẵn 2 nhân vật demo phía sau lớp phủ (và làm chính nếu DEMO)
+animate();
+
+(async function init(){
+  if (DEMO){
+    bootEl.classList.add('hide');
+    helpEl.classList.add('show');   // mở sẵn hướng dẫn lấy gameId, đóng được
+    return;
+  }
+  if (!window.Playroom){
+    bootTextEl.textContent = 'Không tải được thư viện Playroom (mất mạng?). Kiểm tra Wi-Fi/4G rồi mở lại.';
+    return;
+  }
+  bootTextEl.textContent = 'Đang mở lobby Playroom… Đặt tên nhân vật, chờ bạn thứ hai vào rồi host bấm Launch.';
+  try {
+    await Playroom.insertCoin({
+      gameId: GAME_ID,
+      maxPlayersPerRoom: 4,
+      defaultPlayerStates: { dir: { x: 0, z: 0 }, pos: { x: 0, z: 2 } }
+    });
+  } catch (err){
+    bootTextEl.textContent = 'Vào phòng thất bại: ' + (err && err.message ? err.message : err) +
+      ' — kiểm tra lại gameId (dán đúng id trong Configuration → General chưa), mạng, và mở bằng URL http(s) thay vì file://.';
+    helpEl.classList.add('show');
+    return;
+  }
+  // vào được phòng: dọn cảnh demo, dựng cảnh online thật
+  if (demoLocal){ scene.remove(demoLocal.mesh); demoLocal = null; }
+  if (demoBot){ scene.remove(demoBot.mesh); demoBot = null; }
+  online = true;
+  isHostPlayer = !!Playroom.isHost();
+  bootEl.classList.add('hide');
+
+  Playroom.onPlayerJoin((state) => {
+    const rec = addOnlinePlayer(state);
+    if (isHostPlayer){
+      // host gán chỗ sinh theo thứ tự vào phòng, tránh 2 người chồng lên nhau
+      const s = SPAWNS[spawnCount % SPAWNS.length];
+      spawnCount++;
+      rec.target = { x: s.x, z: s.z };
+      rec.mesh.position.set(s.x, 0, s.z);
+      rec.lx = s.x; rec.lz = s.z;
+      state.setState('pos', { x: s.x, z: s.z });
+      state.setState('dir', { x: 0, z: 0 });
+    }
+  });
+  refreshHud();
+})();
+</script>
+</body>
+</html>
