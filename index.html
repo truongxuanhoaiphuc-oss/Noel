@@ -144,9 +144,8 @@ const me = {
 
 /* ---------- Người chơi khác: nội suy từ vị trí đích họ gửi lên ---------- */
 const remotes = new Map(); // userId -> {name,color,x,y,tx,ty}
-playerState.onChange((value, { userId, self, removed }) => {
-  if (self) return;
-  if (removed || !value) { remotes.delete(userId); updateStatus(); return; }
+function upsertRemote(value, userId) {
+  if (!value) return;
   const old = remotes.get(userId);
   remotes.set(userId, {
     name: String(value.name || '?').slice(0, 16),
@@ -154,8 +153,37 @@ playerState.onChange((value, { userId, self, removed }) => {
     x: old ? old.x : value.x, y: old ? old.y : value.y, // lần đầu thấy thì đứng đúng chỗ luôn
     tx: +value.x || 0, ty: +value.y || 0,
   });
+}
+playerState.onChange((value, { userId, self, removed }) => {
+  if (self) return;
+  if (removed || !value) { remotes.delete(userId); updateStatus(); return; }
+  upsertRemote(value, userId);
   updateStatus();
-});
+}, { replay: true });
+
+// Quét lại toàn bộ danh sách Trystero đang giữ (getAll) để không bỏ sót người
+// đã vào phòng trước khi mình mở trang — chỉ dựa vào onChange có thể thiếu họ.
+let lastSyncAll = 0;
+function syncFromRoom(now) {
+  if (!playerState.getAll || now - lastSyncAll < 500) return;
+  lastSyncAll = now;
+  let all;
+  try { all = playerState.getAll(); } catch { return; }
+  if (!all) return;
+  for (const [userId, value] of Object.entries(all)) {
+    if (!value) continue;
+    let meta = null;
+    try { meta = playerState.getMeta ? playerState.getMeta(userId) : null; } catch { /* bỏ qua */ }
+    if (meta && meta.self) continue;
+    // Chưa xác định được meta thì bỏ qua chính mình (trùng tên+màu+toạ độ vừa gửi)
+    if (!meta && value.name === me.name && value.color === me.color
+        && Math.abs(value.x - me.x) <= 2 && Math.abs(value.y - me.y) <= 2
+        && !remotes.has(userId)) continue;
+    upsertRemote(value, userId);
+  }
+  for (const id of [...remotes.keys()]) if (!(id in all)) remotes.delete(id);
+  updateStatus();
+}
 
 function updateStatus() {
   const n = remotes.size;
@@ -175,6 +203,13 @@ function publish(force) {
   playerState.set({ name: me.name, color: me.color, x: Math.round(me.x), y: Math.round(me.y) });
 }
 publish(true);
+
+// FIX lỗi "1 bên thấy, 1 bên không": người vào trước đã gửi vị trí từ trước khi
+// người kia vào phòng, nên người vào sau không nhận được lần gửi đầu đó.
+// -> Gửi lại ngay khi có người mới vào, và gửi định kỳ mỗi 2 giây kể cả lúc đứng yên.
+if (room.onUserJoin) room.onUserJoin(() => publish(true));
+if (room.onPeerJoin) room.onPeerJoin(() => publish(true));
+setInterval(() => publish(true), 2000);
 
 /* ---------- Điều khiển: phím + joystick cảm ứng ---------- */
 const keys = new Set();
@@ -245,6 +280,7 @@ function step(now) {
     p.dx = p.tx - p.x; p.dy = p.ty - p.y;
   }
 
+  syncFromRoom(now);
   draw();
   requestAnimationFrame(step);
 }
