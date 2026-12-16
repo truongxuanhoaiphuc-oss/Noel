@@ -237,6 +237,81 @@ for (let s = 0; s < 3; s++) {
     box(0.3, 0.42, 0.26, shelfCols[(s * 6 + i) % shelfCols.length], -5.66, 0.8 + s * 0.62, -0.35 + i * 0.38);
 }
 
+// --- Thêm đồ cho phòng hết trống: bàn ăn+ghế (góc đông nam), tủ lạnh, quầy bếp, ghế bành, giá áo, thùng quà ---
+function chair(x, z, ry) { // ghế gỗ đơn giản, quay mặt theo ry
+  const g = new THREE.Group(); g.position.set(x, 0, z); g.rotation.y = ry; scene.add(g);
+  const part = (w, h, d, color, px, py, pz) => {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat(color)); m.position.set(px, py, pz); g.add(m); };
+  part(0.52, 0.06, 0.5, 0x5b3a22, 0, 0.46, 0);          // mặt ghế
+  part(0.52, 0.62, 0.07, 0x5b3a22, 0, 0.8, -0.24);      // tựa lưng (phía sau, ghế quay về +z cục bộ)
+  for (const [lx, lz] of [[-0.22, -0.2], [0.22, -0.2], [-0.22, 0.2], [0.22, 0.2]])
+    part(0.06, 0.46, 0.06, 0x4a2c17, lx, 0.23, lz);
+}
+box(2.2, 0.09, 1.2, 0x5b3a22, 4.0, 0.76, 3.1);            // mặt bàn ăn
+box(2.3, 0.04, 1.3, 0x7e2d31, 4.0, 0.83, 3.1);            // khăn trải bàn đỏ sẫm
+for (const [lx, lz] of [[3.1, 2.65], [4.9, 2.65], [3.1, 3.55], [4.9, 3.55]])
+  box(0.09, 0.72, 0.09, 0x4a2c17, lx, 0.36, lz);
+box(0.3, 0.22, 0.3, 0xa62b2b, 3.7, 0.96, 3.0);            // quà nhỏ trên bàn ăn
+box(0.32, 0.05, 0.1, 0xffd34d, 3.7, 1.05, 3.0, { basic: true });
+addCollider(4.0, 3.1, 1.3, 0.8);
+chair(3.45, 2.3, 0); chair(4.7, 2.3, 0);                  // 2 ghế phía bắc bàn, quay mặt vào bàn
+chair(4.05, 3.92, Math.PI);                              // ghế phía nam bàn
+chair(5.35, 3.1, -Math.PI / 2);                          // ghế đầu bàn phía đông
+
+box(1.0, 2.0, 0.8, 0x8f9aa2, 5.45, 1.0, -4.35);           // tủ lạnh góc đông bắc
+box(0.05, 0.55, 0.07, 0x3a3f45, 4.93, 1.25, -4.02);       // tay nắm tủ lạnh
+addCollider(5.45, -4.35, 0.58, 0.48);
+
+box(3.2, 0.88, 0.62, 0x54423a, 3.6, 0.44, 4.68);          // quầy bếp thấp dọc tường nam
+box(3.3, 0.06, 0.7, 0x6e5a4a, 3.6, 0.91, 4.68);           // mặt quầy
+box(0.9, 0.03, 0.44, 0x222528, 4.55, 0.95, 4.68, { basic: true }); // bồn rửa tối
+box(0.06, 0.32, 0.06, 0x9aa3a8, 4.55, 1.1, 4.9);          // vòi nước
+box(0.06, 0.05, 0.3, 0x9aa3a8, 4.55, 1.24, 4.78);
+for (let i = 0; i < 3; i++) box(0.9, 0.62, 0.03, 0x46372e, 2.65 + i * 1.0, 0.42, 4.36); // cánh tủ
+addCollider(3.6, 4.68, 1.75, 0.42);
+const bin = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.19, 0.58, 6), mat(0x2e4a38)); // thùng rác cạnh quầy
+bin.position.set(1.72, 0.29, 4.55); scene.add(bin);
+
+const armchair = new THREE.Group(); armchair.position.set(-3.4, 0, -2.4); armchair.rotation.y = -2.67; scene.add(armchair);
+{ const part = (w, h, d, color, px, py, pz) => {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat(color)); m.position.set(px, py, pz); armchair.add(m); };
+  part(1.05, 0.38, 0.9, 0x77603f, 0, 0.42, 0); part(0.9, 0.16, 0.72, 0x8a6d47, 0, 0.68, 0.03);
+  part(1.05, 0.95, 0.22, 0x6d5838, 0, 0.85, -0.42);
+  part(0.24, 0.3, 0.9, 0x6d5838, -0.56, 0.72, 0); part(0.24, 0.3, 0.9, 0x6d5838, 0.56, 0.72, 0); }
+addCollider(-3.4, -2.4, 0.72, 0.62);
+const lampPole = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.05, 1.55, 5), mat(0x2e2419)); // đèn cây cạnh ghế bành (chỉ phát sáng hình, không thêm đèn thật)
+lampPole.position.set(-4.7, 0.78, -1.35); scene.add(lampPole);
+const lampShade = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.27, 0.32, 6), solid(0xd9b47a));
+lampShade.position.set(-4.7, 1.62, -1.35); scene.add(lampShade);
+
+const coatPole = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.06, 1.8, 5), mat(0x3a2817)); // giá treo áo cạnh cửa
+coatPole.position.set(-2.12, 0.9, 4.62); scene.add(coatPole);
+box(0.52, 0.92, 0.2, 0x5b4a3a, -2.12, 1.08, 4.52);        // áo khoác treo
+box(0.3, 0.1, 0.3, 0x3a2c1e, -2.12, 1.68, 4.62);          // mũ trên giá
+addCollider(-2.12, 4.6, 0.36, 0.36);
+
+box(0.72, 0.5, 0.72, 0x54423a, -5.25, 0.25, 4.35);        // chồng thùng quà góc tây nam
+box(0.56, 0.42, 0.56, 0x6e5138, -5.2, 0.71, 4.3, { ry: 0.4 });
+box(0.42, 0.34, 0.42, 0xa62b2b, -5.28, 1.09, 4.38, { ry: -0.3 });
+addCollider(-5.25, 4.35, 0.52, 0.52);
+
+box(0.5, 0.85, 2.2, 0x4a2c17, 5.72, 0.42, -0.8);          // tủ thấp dưới cửa sổ đông
+box(0.54, 0.05, 2.26, 0x5b3a22, 5.72, 0.87, -0.8);
+addCollider(5.72, -0.8, 0.34, 1.18);
+const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.1, 0.22, 6), mat(0x8a4a34)); // chậu cây trên tủ
+pot.position.set(5.72, 1.0, -1.5); scene.add(pot);
+const foliage = new THREE.Mesh(new THREE.ConeGeometry(0.3, 0.55, 6), mat(0x27573a));
+foliage.position.set(5.72, 1.38, -1.5); scene.add(foliage);
+
+for (const [fz, col] of [[2.7, 0x8a7a5e], [3.55, 0x6d7d8a]]) { // khung tranh tường đông (chỗ cho ảnh gia đình sau này)
+  box(0.05, 0.72, 0.58, 0x2e2118, 5.97, 1.95, fz);
+  box(0.06, 0.6, 0.46, col, 5.97, 1.95, fz);
+}
+const clock = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.3, 0.07, 10), mat(0xd8cdb4)); // đồng hồ tường (điểm neo cốt truyện 23h)
+clock.rotation.x = Math.PI / 2; clock.position.set(3.1, 2.55, -4.94); scene.add(clock);
+box(0.04, 0.2, 0.02, 0x1a120b, 3.1, 2.62, -4.89);
+box(0.16, 0.04, 0.02, 0x1a120b, 3.17, 2.55, -4.89);
+
 // --- Cửa ra hiên: cánh cửa xoay theo bản lề trái, mở vào trong phòng ---
 box(0.14, 2.45, 0.07, 0x3a2817, -2.55, 1.22, 4.94); // nẹp khung cửa bên phải
 box(0.14, 2.45, 0.07, 0x3a2817, -3.85, 1.22, 4.94); // nẹp khung cửa bên trái
@@ -258,16 +333,81 @@ box(1.9, 0.12, 2.95, 0x35302a, -3.2, -0.05, 6.55);                    // sàn hi
 box(1.9, 0.1, 2.95, 0x2c2118, -3.2, 2.62, 6.55);                      // trần hiên
 box(0.18, 2.6, 2.95, 0x4c3830, -4.05, 1.3, 6.55);                    // vách trái hiên
 box(0.18, 2.6, 2.95, 0x4c3830, -2.35, 1.3, 6.55);                    // vách phải hiên
-box(1.9, 2.6, 0.18, 0x45332c, -3.2, 1.3, 7.95);                      // tường cuối hiên
-box(0.72, 0.92, 0.04, 0x9db8cc, -3.2, 1.72, 7.84, { basic: true });  // cửa sổ mờ sương cuối hiên
-box(0.86, 0.08, 0.05, 0x3a2817, -3.2, 2.22, 7.83);
-box(0.86, 0.08, 0.05, 0x3a2817, -3.2, 1.22, 7.83);
+// (hiên mở thông ra vườn: không còn tường cuối, chỉ 2 cột chống mái ở miệng hiên)
+box(0.14, 2.6, 0.14, 0x3a2817, -3.98, 1.3, 7.9);
+box(0.14, 2.6, 0.14, 0x3a2817, -2.42, 1.3, 7.9);
+box(1.9, 0.14, 0.5, 0x35302a, -3.2, 0.05, 8.15);                      // bậc xuống vườn
 const porchBulb = new THREE.Mesh(new THREE.SphereGeometry(0.07, 6, 5), solid(0xffc37a));
 porchBulb.position.set(-3.92, 2.25, 6.3); scene.add(porchBulb);
 const porchLight = new THREE.PointLight(0xffc37a, 3, 6, 1.8);
 porchLight.position.set(-3.85, 2.2, 6.3); scene.add(porchLight);
 box(0.8, 0.06, 0.5, 0xaebdc9, -3.65, 0.03, 7.5);                      // tuyết đọng góc hiên
 box(0.6, 0.06, 0.4, 0xa3b4c2, -2.8, 0.03, 5.6);                       // tuyết đọng cạnh cửa
+
+// --- Vườn sau hiên + đường nhựa chìm sương: đi hết đường sẽ gặp tường sương (vòng lại hiên theo cốt truyện) ---
+box(36, 0.1, 30, 0x323b44, -2, -0.06, 11);                 // đất vườn/tuyết tối phủ rộng
+for (let i = 0; i < 6; i++)                                  // lối đá từ hiên ra đường
+  box(1.4, 0.05, 0.9, i % 2 ? 0x55504a : 0x4a453f, -3.2 + (i % 2 ? 0.07 : -0.07), 0.02, 8.7 + i * 1.05, { ry: (i % 2 ? 0.05 : -0.05) });
+// hàng rào thấp quanh vườn (chừa cổng lối đi ở phía namตรง đường)
+function fenceRun(x1, z1, x2, z2) {
+  const len = Math.hypot(x2 - x1, z2 - z1), ang = Math.atan2(z2 - z1, x2 - x1);
+  const rail = box(len, 0.09, 0.06, 0x3a2c1e, (x1 + x2) / 2, 0.62, (z1 + z2) / 2, { ry: -ang });
+  box(len, 0.09, 0.06, 0x3a2c1e, (x1 + x2) / 2, 0.3, (z1 + z2) / 2, { ry: -ang });
+  const n = Math.max(2, Math.round(len / 1.4));
+  for (let i = 0; i <= n; i++) box(0.1, 0.85, 0.1, 0x2e2118, x1 + (x2 - x1) * i / n, 0.42, z1 + (z2 - z1) * i / n);
+  return rail;
+}
+fenceRun(-6.6, 8.2, -6.6, 14.4); fenceRun(0.8, 8.2, 0.8, 14.4);
+fenceRun(-6.6, 14.4, -4.05, 14.4); fenceRun(-2.35, 14.4, 0.8, 14.4);
+addCollider(-6.45, 11.3, 0.3, 3.2); addCollider(0.65, 11.3, 0.3, 3.2);
+addCollider(-5.3, 14.25, 1.35, 0.28); addCollider(-0.8, 14.25, 1.65, 0.28);
+// bụi rậm xanh đen + đống tuyết ven vườn
+for (const [bx, bz, br] of [[-5.9, 9.3, 0.55], [-5.7, 12.6, 0.65], [0.1, 9.0, 0.6], [-0.2, 13.2, 0.5], [-5.5, 10.8, 0.45]]) {
+  const bush = new THREE.Mesh(new THREE.SphereGeometry(br, 6, 5), mat(0x1f3325));
+  bush.position.set(bx, br * 0.62, bz); bush.scale.y = 0.72; scene.add(bush);
+  addCollider(bx, bz, br * 0.8, br * 0.8);
+}
+for (const [sx, sz, ss] of [[-1.4, 10.2, 0.9], [-4.9, 13.4, 1.1], [0.3, 12.2, 0.7]])
+  box(ss, 0.16, ss * 0.7, 0xa3b4c2, sx, 0.06, sz, { ry: sx });
+// cây khô trụi lá trong vườn
+const bareTrunk = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.17, 2.7, 5), mat(0x2e2119));
+bareTrunk.position.set(0.25, 1.35, 10.6); bareTrunk.rotation.z = 0.07; scene.add(bareTrunk);
+for (const [brx, bry, brz, rz, rx] of [[-0.35, 2.6, 10.6, 0.85, 0.1], [0.75, 2.85, 10.55, -0.8, -0.15], [0.3, 3.15, 10.3, 0.25, 0.75], [0.2, 3.3, 10.85, -0.2, -0.8]]) {
+  const br = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.05, 1.25, 4), mat(0x2e2119));
+  br.position.set(brx, bry, brz); br.rotation.set(rx, 0, rz); scene.add(br);
+}
+addCollider(0.25, 10.6, 0.36, 0.36);
+// ghế băng cạnh lối đi
+box(1.6, 0.07, 0.45, 0x4a3826, -1.5, 0.48, 11.6, { ry: Math.PI / 2 });
+box(1.6, 0.4, 0.06, 0x4a3826, -1.72, 0.82, 11.6, { ry: Math.PI / 2 });
+box(0.08, 0.48, 0.4, 0x2e2118, -1.5, 0.24, 11.0); box(0.08, 0.48, 0.4, 0x2e2118, -1.5, 0.24, 12.2);
+addCollider(-1.5, 11.6, 0.42, 0.9);
+// đường nhựa cuối vườn + lề đường + vạch giữa mờ
+box(26, 0.08, 3.4, 0x1c1e22, -1, 0.0, 16.1);
+box(26, 0.1, 0.35, 0x3d4148, -1, 0.01, 14.25);
+box(26, 0.1, 0.35, 0x3d4148, -1, 0.01, 17.95);
+for (let x = -11; x <= 9; x += 2.1) box(1.1, 0.09, 0.14, 0x8a8578, x, 0.03, 16.1);
+// đèn đường vàng tối đầu đường phía tây
+const lampPost = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.08, 3.5, 6), mat(0x23262b));
+lampPost.position.set(-5.3, 1.75, 14.05); scene.add(lampPost);
+box(0.08, 0.08, 0.95, 0x23262b, -5.3, 3.48, 14.5);
+const streetBulb = new THREE.Mesh(new THREE.SphereGeometry(0.11, 6, 5), solid(0xffc37a));
+streetBulb.position.set(-5.3, 3.42, 14.95); scene.add(streetBulb);
+const streetLight = new THREE.PointLight(0xffb45e, 7, 12, 1.8);
+streetLight.position.set(-5.3, 3.3, 14.95); scene.add(streetLight);
+const lampPool = new THREE.Mesh(new THREE.CylinderGeometry(1.7, 1.7, 0.02, 12),
+  new THREE.MeshBasicMaterial({ color: 0xffc37a, transparent: true, opacity: 0.13, depthWrite: false }));
+lampPool.position.set(-5.3, 0.07, 14.95); scene.add(lampPool);
+addCollider(-5.3, 14.05, 0.22, 0.22);
+// tường sương ở hai đầu đường + nền sương sau đường: đi tiếp chỉ thấy sương trắng nhờ nhờ
+function fogPlane(w, h, x, y, z, ry, op) {
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h),
+    new THREE.MeshBasicMaterial({ color: 0x8d99a4, transparent: true, opacity: op, depthWrite: false, side: THREE.DoubleSide }));
+  m.position.set(x, y, z); m.rotation.y = ry; m.renderOrder = 3; scene.add(m); return m;
+}
+fogPlane(7, 4.5, -10.6, 2, 16.1, Math.PI / 2, 0.75);
+fogPlane(7, 4.5, 8.6, 2, 16.1, -Math.PI / 2, 0.75);
+fogPlane(30, 5, -1, 2.2, 19.6, Math.PI, 0.65);
 
 // --- Vết ố cũ kỹ + vệt máu loang nhẹ trên tường (kinh dị vừa phải, chất phẳng PS1) ---
 // Decal máu/xước VẼ TAY bằng canvas: nền trong suốt sạch, tông đỏ sẫm/nâu khô hợp tường tối, không viền trắng
@@ -534,14 +674,18 @@ stick.addEventListener('pointercancel', endStick);
 
 /* ================= Va chạm: tách trục X/Z để trượt dọc tường ================= */
 const PR = 0.32; // bán kính người
+const WALK_ZONES = [ // vùng đi được (tâm người chơi): phòng -> ô cửa -> hiên -> vườn -> cổng -> đường
+  { x1: -ROOM.x, x2: ROOM.x, z1: ROOM.zMin, z2: ROOM.zMax },
+  { x1: -3.45, x2: -2.95, z1: 4.5, z2: 5.4 },        // ô cửa tường nam
+  { x1: -3.65, x2: -2.75, z1: 5.2, z2: 8.4 },        // hiên
+  { x1: -6.4, x2: 0.6, z1: 8.0, z2: 14.6 },          // vườn
+  { x1: -3.85, x2: -2.55, z1: 14.4, z2: 15.3 },      // cổng ra đường
+  { x1: -9.9, x2: 7.9, z1: 14.9, z2: 17.35 },        // đường nhựa (hai đầu chặn bởi sương)
+];
 function blocked(x, z) {
   // Cánh cửa chưa mở đủ rộng thì chặn đúng ô cửa
   if (doorAngle < 1.2 && x + PR > -3.775 && x - PR < -2.625 && z + PR > 4.75 && z - PR < 5.15) return true;
-  if (z > ROOM.zMax) { // ra khỏi phòng phía nam: chỉ qua ô cửa và hiên nhỏ
-    if (z < 5.35) return !(x > -3.45 && x < -2.95);
-    return !(x > -3.65 && x < -2.75 && z < 7.55);
-  }
-  if (x < -ROOM.x || x > ROOM.x || z < ROOM.zMin) return true;
+  if (!WALK_ZONES.some(wz => x >= wz.x1 && x <= wz.x2 && z >= wz.z1 && z <= wz.z2)) return true;
   return colliders.some(c => x + PR > c.minX && x - PR < c.maxX && z + PR > c.minZ && z - PR < c.maxZ);
 }
 
