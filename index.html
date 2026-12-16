@@ -164,7 +164,9 @@ const colliders = []; // {minX,maxX,minZ,maxZ,f} để va chạm (f = tầng, m�
 /* B2: nhóm theo tầng để chỉ vẽ tầng đang ở/kề (ở ngoài xa thì ẩn nội thất); không đổi tên cũ */
 const floor0Group = new THREE.Group(); scene.add(floor0Group);
 const floor1Group = new THREE.Group(); scene.add(floor1Group);
+const floorNegGroup = new THREE.Group(); scene.add(floorNegGroup); // v19/B3: nhóm hầm (ẩn khi ở lầu 2 / ra vườn xa)
 const STAIR = { x1: -1.4, x2: 4.9, z1: 3.55, z2: 4.55, yFrom: 0, yTo: 3.5, dir: 'x' }; // v13: cầu thang dọc tường nam kéo dài về phải, đầu cao đổ ra chiếu nghỉ đông x=4.9
+const BASESTAIR = { x1: 5.95, x2: 6.9, z1: 2.0, z2: 5.0 }; // v19/B3: cầu thang xuống hầm dọc tường đông, từ miệng hầm bắc z=2.0 xuống đáy y=-3 phía nam z=5.0 (tránh cửa chính + chân cầu thang chính)
 const interiorDoors = []; // cửa phòng/WC/ban công: {pivot,open,swing,floor,minX,maxX,minZ,maxZ}
 let curFloor = 0, playerBaseY = 0, camBaseY = 0; // tầng hiệu dụng + cao độ nền (cầu thang nội suy)
 const _boxGeoCache = new Map();
@@ -184,7 +186,7 @@ function box(w, h, d, color, x, y, z, opts = {}) {
 function addCollider(cx, cz, hw, hd, floor = 0, tag = '') { // B2: thêm tầng + nhãn tùy chọn, chữ ký cũ giữ nguyên
   colliders.push({ minX: cx - hw, maxX: cx + hw, minZ: cz - hd, maxZ: cz + hd, f: floor, tag });
 }
-const ROOM = { x: 6.6, zMin: -4.55, zMax: 4.55 }; // B2-sửa: nới nhà rộng 14.8m (trước 12.4m), biên đi theo tâm // biên trong phòng (trừ bán kính người)
+const ROOM = { x: 7.0, zMin: -4.65, zMax: 4.55 }; // v18: vùng tầng trệt phủ kín dải sát tường đông/tây/bắc như vùng lầu (±7.0) — trước hẹp hơn làm đi sát tường bị xếp nhầm lên tầng 2
 
 /* B1: texture canvas 64x64 lọc nearest — sàn gỗ, giấy dán tường (giữ tông màu tường cũ,
    texture sáng trung tính để nhân với màu tường), đỡ 10 mesh thanh sàn rời. */
@@ -234,7 +236,18 @@ function photoMat(dataUrl, tw, th, focusY = 0.5) { // cover-crop ảnh theo tỉ
   return new THREE.MeshLambertMaterial({ map: tex });
 }
 
-box(14.8, 0.2, 10.4, 0, 0, -0.1, 0, { mat: floorMat });        // sàn gỗ (texture thay 10 thanh rời)
+{ /* v19/B3: sàn trệt là khối đùn có lỗ nắp hầm x 5.95..6.9, z 2.0..5.0 (dọc tường đông nam, tránh cửa chính + chân cầu thang chính) */
+  const floorTexG = floorTex.clone(); floorTexG.repeat.set(1 / 1.85, 1 / 2.08); floorTexG.needsUpdate = true;
+  const shape = new THREE.Shape();
+  shape.moveTo(-7.4, -5.2); shape.lineTo(7.4, -5.2); shape.lineTo(7.4, 5.2); shape.lineTo(-7.4, 5.2); shape.closePath();
+  const hole = new THREE.Path(); // shapeY = -worldZ sau khi xoay -90 độ: lỗ thế giới z[3.65,4.6] -> shapeY[-4.6,-3.65]
+  hole.moveTo(5.95, -5.0); hole.lineTo(6.9, -5.0); hole.lineTo(6.9, -2.0); hole.lineTo(5.95, -2.0); hole.closePath(); // v19-fix3: lỗ hầm dọc tường đông (shapeY=-worldZ)
+  shape.holes.push(hole);
+  const slab = new THREE.Mesh(new THREE.ExtrudeGeometry(shape, { depth: 0.2, bevelEnabled: false }),
+    new THREE.MeshLambertMaterial({ map: floorTexG }));
+  slab.rotation.x = -Math.PI / 2; slab.position.y = -0.2;
+  floor0Group.add(slab);
+}
 // B2-sửa: bỏ khối trần cũ phủ kín cả nhà (y=3.4) — nó đè lên sàn lầu mới và bịt lỗ cầu thang, nên leo cầu thang chỉ thấy 1 mảng màu. Trần tầng trệt giờ là mặt dưới sàn lầu (buildSecondFloor).
 box(14.8, 3.4, 0.2, 0, 0, 1.7, -5.1, { mat: wallMatNS });                  // tường bắc (TV, lò sưởi)
 box(3.45, 3.4, 0.2, 0, -5.675, 1.7, 5.1, { mat: wallMatNS });          // tường nam trái (trừ ô cửa) — v16: ô cửa rộng 1.5
@@ -1025,7 +1038,7 @@ function buildExterior(scene) {
 function updateExterior(t, dt, camera, player) {
   const E = EXT;
   // sương động: trong phòng tối như cũ, ra ngoài hiên/vườn/đường thì mờ xanh xám dần theo khoảng cách
-  const target = Math.max(0, Math.min(1, (player.z - 4.2) / 3.8));
+  const target = player.floor === -1 ? 0.3 : Math.max(0, Math.min(1, (player.z - 4.2) / 3.8)); // v19/B3: trong hầm giữ sương lạnh nhẹ cố định
   E.fogK += (target - E.fogK) * Math.min(1, dt * 1.6);
   const k = E.fogK;
   scene.fog.color.setHex(EXT_CFG.fogColorIn).lerp(EXT_FOG_OUT, k); // B1: tái dùng EXT_FOG_OUT, không cấp phát mỗi khung
@@ -1034,7 +1047,7 @@ function updateExterior(t, dt, camera, player) {
   scene.fog.far = EXT_CFG.fogFarIn + (EXT_CFG.fogFarOut - EXT_CFG.fogFarIn) * k;
   if ((player.x < -9.2 || player.x > 7.2) && player.z > 14.8) EXT_HOOKS.onFogEdge(player);
   /* B1: ẩn tuyết/khói/lớp sương sát đất khi ở trong nhà (ngoại cảnh chỉ vẽ khi ra ngoài) */
-  const outdoors = player.z > 4.2;
+  const outdoors = player.z > 4.2 && player.floor === 0; // v19/B3: hầm không hiện tuyết/sương ngoài trời
   if (E.snow) E.snow.visible = outdoors;
   if (E.smoke) E.smoke.visible = outdoors;
   for (const L of E.fogLayers) if (L.mesh) L.mesh.visible = outdoors;
@@ -1399,12 +1412,39 @@ function showToast(text, ms = 2000) {
   if (toastTimer) clearTimeout(toastTimer);
   toastTimer = setTimeout(() => { toastEl.style.display = 'none'; }, ms);
 }
+/* v19/B3: cốt truyện hầm — mặc định khoá; test mở khoá bằng ?basement=1 hoặc phím F3 */
+const STORY = { basementUnlocked: false, sealedRoomOpened: false,
+  unlockBasement() { this.basementUnlocked = true; showToast('🔓 Nắp hầm đã mở khoá — lại gần nắp hầm bấm E để mở', 2000); } };
+let hatchOpen = false, hatchAngle = 0;
+let hatchPivot = null, basementLight = null, basementBulbMat = null;
+const basementDrips = [];
+try { if (new URLSearchParams(location.search).has('basement')) STORY.basementUnlocked = true; } catch (e) { /* mở file local */ }
+function creakSound() { // tiếng bản lề kéo kẹt bằng WebAudio (không asset ngoài; bị chặn thì bỏ qua)
+  try {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return;
+    const ac = creakSound._ctx || (creakSound._ctx = new AC());
+    const o = ac.createOscillator(), g = ac.createGain();
+    o.type = 'sawtooth';
+    o.frequency.setValueAtTime(170, ac.currentTime);
+    o.frequency.exponentialRampToValueAtTime(55, ac.currentTime + 0.55);
+    g.gain.setValueAtTime(0.05, ac.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.001, ac.currentTime + 0.6);
+    o.connect(g); g.connect(ac.destination); o.start(); o.stop(ac.currentTime + 0.65);
+  } catch (e) { /* bỏ qua */ }
+}
 const INTERACTABLES = [
   { id: 'door', x: -3.2, z: 4.9, floor: 0, radius: 2.3,
     label: () => doorOpen ? 'Đóng cửa (E)' : 'Mở cửa (E)', action: () => toggleDoor() },
   { id: 'fridge', x: 6.05, z: -4.35, floor: 0, radius: 1.5,
     label: () => fridgeOpen ? 'Đóng tủ lạnh (E)' : 'Mở tủ lạnh (E)',
     action: () => { fridgeOpen = !fridgeOpen; showToast(fridgeOpen ? '🧊 Đã mở tủ lạnh' : '🧊 Đã đóng tủ lạnh', 1200); } },
+  { id: 'basement-hatch', x: 6.42, z: 2.2, floor: 0, radius: 1.8, // v19/B3: nắp hầm tường đông (điểm đứng mở ở miệng hầm phía bắc)
+    label: () => !STORY.basementUnlocked ? 'Nắp hầm rỉ sét — chưa mở được (E)' : hatchOpen ? 'Đóng nắp hầm (E)' : 'Mở nắp hầm (E)',
+    action: () => { if (!STORY.basementUnlocked) { showToast('🔒 Nắp hầm rỉ sét — chưa mở được', 1800); return; } hatchOpen = !hatchOpen; if (hatchOpen) creakSound(); showToast(hatchOpen ? '🪜 Đã mở nắp hầm (tiếng bản lề kéo kẹt…)' : 'Nắp hầm đã đóng', 1400); } },
+  { id: 'sealed-door', x: -5.15, z: -1.2, floor: -1, radius: 1.7, // v19/B3: cửa phòng niêm phong chờ cốt truyện
+    label: () => 'Cửa niêm phong (E)',
+    action: () => showToast('🧱 Cửa niêm phong kín — chưa mở được (chờ cốt truyện)', 1800) },
   ...SEATS.map(s2 => ({ id: 'seat-' + s2.name, x: s2.tx, z: s2.tz, floor: 0, radius: s2.r,
     label: () => 'Ngồi xuống (E)',
     action: () => { seated = s2; showToast('🪑 Đã ngồi — bấm E để đứng dậy', 1400); } })),
@@ -1447,7 +1487,7 @@ function buildDebug() {
   const zoneMat = new THREE.LineBasicMaterial({ color: 0x2dff6a });
   for (const wz of WALK_ZONES) {
     const pts = [[wz.x1, wz.z1], [wz.x2, wz.z1], [wz.x2, wz.z2], [wz.x1, wz.z2]]
-      .map(([x, z]) => new THREE.Vector3(x, (wz.f ? 3.68 : .18), z)); // B2: khung dây tầng lầu vẽ ở cao độ tầng đó
+      .map(([x, z]) => new THREE.Vector3(x, (wz.f === -1 ? -2.8 : wz.f ? 3.68 : .18), z)); // B2/v19: khung dây vẽ ở cao độ tầng đó (hầm -2.8)
     SURR.debug.add(new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(pts), zoneMat));
   }
   const colMat = new THREE.LineBasicMaterial({ color: 0xff3b30 });
@@ -1468,13 +1508,14 @@ addEventListener('keydown', e => {
 /* --- Kiểm tra tự động đường đi trong console: gọi window.testWalk() --- */
 window.testWalk = function () {
   const save = { x: player.x, z: player.z, yaw, pitch, doorOpen, doorAngle, floor: player.floor,
-    doorsOpen: interiorDoors.map(d => d.open) };
+    doorsOpen: interiorDoors.map(d => d.open), basementUnlocked: STORY.basementUnlocked, hatchOpen }; // v19/B3
   doorOpen = true; doorAngle = DOOR_MAX;
   for (const d of interiorDoors) d.open = true; // B2: mở hết cửa phòng để test đường thông
+  STORY.basementUnlocked = true; hatchOpen = true; // v19/B3: test đường hầm khi đã mở khoá + mở nắp
   player.floor = 0;
   const speed = 2.6, stepLen = speed / 60;
   const legs = [
-    [[0, 3.3], 'spawn'], [[-3.2, 3.0], 'tới cửa'], [[-3.2, 5.2], 'qua cửa'], [[-3.2, 7.5], 'hiên'],
+    [[0, 3.3], 'spawn'], [[-3.2, 3.0], 'tới cửa'], [[-3.2, 5.2], 'qua cửa'], [[-3.55, 3.2], 'lùi vào mép trái cửa chính'], [[-3.55, 6.0], 'qua cửa mép trái'], [[-2.85, 6.0], 'dịch sang mép phải cửa'], [[-2.85, 3.2], 'qua cửa mép phải vào nhà'], [[-3.2, 7.5], 'hiên'],
     [[-3.2, 11], 'lối đá'], [[-3.2, 13.5], 'tới cổng'], [[-3.2, 16.1], 'ra đường'],
     [[-9, 16.1], 'đầu đường tây'], [[7, 16.1], 'đầu đường đông'], [[-3.2, 16.1], 'về cổng'],
     [[-3.2, 13.5], 'vào vườn'], [[-3.2, 10.2], 'vườn giữa'], [[4.6, 10.2], 'vườn đông-bắc'],
@@ -1494,7 +1535,10 @@ window.testWalk = function () {
     [[-0.3, 0.2], 'giữa phòng trẻ em'], [[-0.9, 2.3], 'ra hành lang'], [[2.1, 2.3], 'trước cửa phòng tắm'], [[2.1, -1.0], 'vào phòng tắm'], [[2.1, 2.3], 'ra hành lang qua cửa tắm'],
     [[5.3, 2.6], 'hành lang đông'], [[5.3, -0.6], 'vào phòng đọc'], [[8.2, 0.7], 'ra ban công đông'], [[5.3, -0.6], 'vào lại phòng đọc'], [[5.3, 2.6], 'ra hành lang qua cửa đọc'], [[5.2, 3.0], 'sảnh đông 2'],
     [[5.2, 4.05], 'chiếu nghỉ 2'], [[4.55, 4.05], 'đầu cầu thang trên'], [[1.75, 4.05], 'xuống cầu thang giữa'],
-    [[-1.35, 4.05], 'chân cầu thang'], [[-1.42, 3.3], 'xuống sảnh qua khe tây lan can'], [[0, 3.3], 'về spawn'],
+    [[-1.35, 4.05], 'chân cầu thang'], [[-1.42, 3.2], 'xuống sảnh'], [[2.0, 3.25], 'qua sảnh'], [[6.42, 1.6], 'trước nắp hầm'], [[6.42, 2.6], 'xuống cầu thang hầm'], [[6.42, 4.6], 'đáy cầu thang hầm'], [[5.2, 4.3], 'vào phòng nồi hơi'], [[4.8, 2.2], 'qua đông phòng nồi hơi'], [[2.6, 2.5], 'giữa phòng nồi hơi'], [[2.6, 0.0], 'ra hành lang hầm'],
+    [[2.6, 0.0], 'ra hành lang hầm'], [[-0.7, -0.6], 'trước cửa kho'], [[-0.7, -3.0], 'kho đồ cũ'], [[-0.7, -0.6], 'ra hành lang'], [[-4.9, -0.6], 'trước cửa niêm phong'], [[-0.7, -0.6], 'ra hành lang 2'],
+    [[4.9, -0.6], 'trước cửa kho đông'], [[4.9, -2.6], 'kho đông bắc'], [[4.9, -0.6], 'ra hành lang 3'], [[-3.0, 0.0], 'về cửa phòng lối vào'], [[-3.0, 2.5], 'vào lại phòng lối vào'],
+    [[-5.5, 2.5], 'phòng lối vào hầm'], [[-3.0, 0.0], 'ra hành lang hầm 2'], [[2.6, 0.0], 'hành lang hầm phía đông'], [[2.6, 2.5], 'qua phòng nồi hơi'], [[4.8, 2.2], 'qua đông phòng nồi hơi'], [[5.2, 4.3], 'đáy cầu thang hầm 2'], [[6.42, 4.6], 'vào giếng hầm'], [[6.42, 2.6], 'lên cầu thang hầm'], [[6.42, 1.6], 'lên khỏi hầm'], [[5.5, 0.8], 'qua bắc bàn ăn'], [[-0.5, 3.3], 'qua sảnh'], [[-1.42, 3.2], 'ra sảnh'], [[0, 3.3], 'về spawn'],
   ];
   let fails = 0;
   player.x = legs[0][0][0]; player.z = legs[0][0][1]; player.floor = 0;
@@ -1505,17 +1549,17 @@ window.testWalk = function () {
       const dx = tx - player.x, dz = tz - player.z, d = Math.hypot(dx, dz);
       if (d < .12) { ok = true; break; }
       const mx = dx / d * stepLen, mz = dz / d * stepLen;
-      const ox = player.x, oz = player.z, wasS = inStair(ox, oz);
-      let f1 = floorForPoint(player.x + mx, player.z);
-      if (!blocked(player.x + mx, player.z, f1)) { player.x += mx; if (inStair(player.x, player.z)) { const tt = stairT(player.x, player.z); if (tt >= 0.99) player.floor = 1; else if (tt <= 0.01) player.floor = 0; } else player.floor = wasS ? (stairT(player.x, player.z) > 0.5 ? 1 : 0) : f1; }
-      f1 = floorForPoint(player.x, player.z + mz);
-      if (!blocked(player.x, player.z + mz, f1)) { player.z += mz; if (inStair(player.x, player.z)) { const tt = stairT(player.x, player.z); if (tt >= 0.99) player.floor = 1; else if (tt <= 0.01) player.floor = 0; } else player.floor = wasS ? (stairT(player.x, player.z) > 0.5 ? 1 : 0) : f1; }
+      const ox = player.x, oz = player.z, wasS = inStair(ox, oz), wasB = inBasementStair(ox, oz) && player.floor !== 1; // v19/B3 (+fix4)
+      let f1 = (wasS || wasB) ? floorForPoint(player.x + mx, player.z) : player.floor; // v18/v19: đồng bộ logic thật
+      if (!blocked(player.x + mx, player.z, f1)) { player.x += mx; if (inStair(player.x, player.z)) { const tt = stairT(player.x, player.z); if (tt >= 0.99) player.floor = 1; else if (tt <= 0.01) player.floor = 0; } else if (inBasementStair(player.x, player.z) && player.floor !== 1) { const bt = baseStairT(player.x, player.z); if (bt >= 0.99) player.floor = -1; else if (bt <= 0.01) player.floor = 0; } else player.floor = wasS ? (stairT(player.x, player.z) > 0.5 ? 1 : 0) : wasB ? (baseStairT(player.x, player.z) <= 0.5 ? 0 : -1) : f1; }
+      f1 = (wasS || wasB) ? floorForPoint(player.x, player.z + mz) : player.floor;
+      if (!blocked(player.x, player.z + mz, f1)) { player.z += mz; if (inStair(player.x, player.z)) { const tt = stairT(player.x, player.z); if (tt >= 0.99) player.floor = 1; else if (tt <= 0.01) player.floor = 0; } else if (inBasementStair(player.x, player.z) && player.floor !== 1) { const bt = baseStairT(player.x, player.z); if (bt >= 0.99) player.floor = -1; else if (bt <= 0.01) player.floor = 0; } else player.floor = wasS ? (stairT(player.x, player.z) > 0.5 ? 1 : 0) : wasB ? (baseStairT(player.x, player.z) <= 0.5 ? 0 : -1) : f1; }
       if (player.x === ox && player.z === oz) { // thử trượt chéo như bản thật
         let slid = false;
         for (const [sx, sz] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) {
           const nx = player.x + sx * .02, nz = player.z + sz * .02;
-          const tf = floorForPoint(nx, nz);
-          if (!blocked(nx, nz, tf)) { player.x = nx; player.z = nz; if (inStair(nx, nz)) { const tt = stairT(nx, nz); if (tt >= 0.99) player.floor = 1; else if (tt <= 0.01) player.floor = 0; } else player.floor = wasS ? (stairT(nx, nz) > 0.5 ? 1 : 0) : tf; slid = true; break; }
+          const tf = (wasS || wasB) ? floorForPoint(nx, nz) : player.floor;
+          if (!blocked(nx, nz, tf)) { player.x = nx; player.z = nz; if (inStair(nx, nz)) { const tt = stairT(nx, nz); if (tt >= 0.99) player.floor = 1; else if (tt <= 0.01) player.floor = 0; } else if (inBasementStair(nx, nz) && player.floor !== 1) { const bt = baseStairT(nx, nz); if (bt >= 0.99) player.floor = -1; else if (bt <= 0.01) player.floor = 0; } else player.floor = wasS ? (stairT(nx, nz) > 0.5 ? 1 : 0) : wasB ? (baseStairT(nx, nz) <= 0.5 ? 0 : -1) : tf; slid = true; break; }
         }
         if (!slid && ++still > 60) break; // đứng yên >1 giây khi vẫn đẩy = KẸT
       } else still = 0;
@@ -1525,6 +1569,7 @@ window.testWalk = function () {
   }
   player.x = save.x; player.z = save.z; yaw = save.yaw; pitch = save.pitch; player.floor = save.floor;
   doorOpen = save.doorOpen; doorAngle = save.doorAngle;
+  STORY.basementUnlocked = save.basementUnlocked; hatchOpen = save.hatchOpen; // v19/B3: trả trạng thái nắp hầm
   interiorDoors.forEach((d, i) => { d.open = save.doorsOpen[i]; });
   console.log(fails ? `testWalk: ${fails} điểm KẸT` : 'testWalk: KHÔNG KẸT điểm nào — toàn bộ đường thông');
   return fails === 0;
@@ -2124,6 +2169,282 @@ for (let i = 0; i < 12; i++) {
 }
 
 /* ================= Điều khiển: WASD/chuột + cảm ứng ================= */
+
+/* ================= v19/B3: TẦNG HẦM ẨN y=-3.0 =================
+   Lối vào: nắp hầm phủ rêu dưới gầm cầu thang nam (ô sàn x -4.2..-1.2, z 3.65..4.6), khoá mặc định.
+   Bên trong: cầu thang gỗ xuống, xi măng lạnh 4 bề, phòng nồi hơi/giặt (đông-nam), kho đồ cũ
+   (giữa-bắc + đông-bắc), bàn thợ + phòng lối vào (tây-nam), phòng nhỏ cửa niêm phong (tây-bắc, trống chờ cốt truyện). */
+function buildBasement() {
+  const BN = floorNegGroup;
+  const bxB = (w, h, d, color, x, y, z, ry = 0) => box(w, h, d, color, x, y, z, { ry, parent: BN });
+  const bxBb = (w, h, d, color, x, y, z, ry = 0) => box(w, h, d, color, x, y, z, { ry, parent: BN, basic: true });
+  function cylB(x, y, z, r, h, color, seg = 8) {
+    const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, h, seg), mat(color));
+    m.position.set(x, y, z); BN.add(m); return m;
+  }
+  /* xi măng lạnh xanh xám: nền xám lạnh + blotch + vệt ẩm + nứt */
+  const concreteTex = canvasTex64(ctx => {
+    ctx.fillStyle = '#626d76'; ctx.fillRect(0, 0, 64, 64);
+    for (let i = 0; i < 26; i++) {
+      ctx.fillStyle = 'rgba(' + (52 + Math.random() * 30 | 0) + ',' + (60 + Math.random() * 26 | 0) + ',' + (66 + Math.random() * 24 | 0) + ',0.5)';
+      const w = 4 + Math.random() * 14; ctx.fillRect(Math.random() * 64, Math.random() * 64, w, w * 0.7);
+    }
+    ctx.strokeStyle = 'rgba(30,36,42,0.55)'; ctx.lineWidth = 1;
+    for (let i = 0; i < 5; i++) {
+      ctx.beginPath(); let px = Math.random() * 64, py = 0; ctx.moveTo(px, py);
+      while (py < 64) { py += 6 + Math.random() * 8; px += (Math.random() - 0.5) * 10; ctx.lineTo(px, py); }
+      ctx.stroke();
+    }
+    ctx.fillStyle = 'rgba(38,44,50,0.35)';
+    for (let i = 0; i < 8; i++) ctx.fillRect(Math.random() * 64, Math.random() * 30, 2, 20 + Math.random() * 30);
+  }, 4, 2);
+  const cementMat = new THREE.MeshLambertMaterial({ map: concreteTex });
+  const wallB = (w, h, d, x, y, z) => box(w, h, d, 0, x, y, z, { mat: cementMat, parent: BN });
+  /* sàn + trần dầm: sàn xi măng y=-3, dầm gỗ dưới sàn trệt (tránh ô miệng hầm) */
+  box(14.8, 0.2, 10.4, 0, 0, -3.1, 0, { mat: cementMat, parent: BN });
+  for (const bz of [-4.2, -1.8, 0.6, 3.4, 4.85]) bxB(14.4, 0.25, 0.25, 0x3a2e22, 0, -0.32, bz);
+  /* vách bao quanh hầm */
+  const wallSeg = (cx, cz, w, d) => { wallB(w, 3, d, cx, -1.5, cz); addCollider(cx, cz, w / 2, d / 2, -1); };
+  wallSeg(-7.3, 0, 0.2, 10.4); wallSeg(7.3, 0, 0.2, 10.4); wallSeg(0, -5.1, 14.8, 0.2); wallSeg(0, 5.1, 14.8, 0.2);
+  /* vách ngang z=0.6: phòng lối vào/nồi hơi | hành lang (cửa x=-3.0 và 2.6) */
+  wallSeg(-5.45, 0.6, 3.9, 0.15); wallSeg(-0.2, 0.6, 4.6, 0.15); wallSeg(5.25, 0.6, 4.3, 0.15);
+  wallB(1.0, 0.9, 0.15, -3.0, -0.45, 0.6); wallB(1.0, 0.9, 0.15, 2.6, -0.45, 0.6);
+  wallSeg(0.8, 2.85, 0.15, 4.5); // vách lối vào | nồi hơi (kín)
+  /* vách ngang z=-1.2: hành lang | các kho (cửa kho x=-0.7, kho đông x=4.9, cửa niêm phong x=-5.15 tĩnh) */
+  wallSeg(-6.525, -1.2, 1.75, 0.15); wallSeg(-2.925, -1.2, 3.45, 0.15); wallSeg(2.1, -1.2, 4.6, 0.15); wallSeg(6.4, -1.2, 2.0, 0.15);
+  wallB(1.0, 0.9, 0.15, -0.7, -0.45, -1.2); wallB(1.0, 0.9, 0.15, 4.9, -0.45, -1.2); wallB(1.0, 0.9, 0.15, -5.15, -0.45, -1.2);
+  wallSeg(-3.4, -3.05, 0.15, 3.7); wallSeg(1.2, -3.05, 0.15, 3.7); // vách dọc kho bắc
+  /* cửa hầm mở/đóng được (E) */
+  function makeBasementDoor(cx, cz, hingeX, label) {
+    const pivot = new THREE.Group(); pivot.position.set(hingeX, -3, cz); BN.add(pivot);
+    const panel = new THREE.Mesh(boxGeo(1.0, 2.05, 0.06), mat(0x4f4238)); panel.position.set(cx - hingeX, 1.03, 0); pivot.add(panel);
+    const inner = new THREE.Mesh(boxGeo(0.68, 1.45, 0.075), mat(0x5d4c3c)); inner.position.set(cx - hingeX, 1.05, 0); pivot.add(inner);
+    const knob = new THREE.Mesh(new THREE.SphereGeometry(0.045, 6, 5), solid(0x8a8f96)); knob.position.set(cx - hingeX + 0.38, 1.0, 0.09); pivot.add(knob);
+    const d = { pivot, open: false, swing: 1.75, floor: -1, minX: cx - 0.5, maxX: cx + 0.5, minZ: cz - 0.16, maxZ: cz + 0.16 };
+    interiorDoors.push(d);
+    INTERACTABLES.push({ id: 'door-' + label, x: cx, z: cz, floor: -1, radius: 1.7,
+      label: () => d.open ? 'Đóng cửa (E)' : 'Mở cửa (E)',
+      action: () => { d.open = !d.open; showToast((d.open ? '🚪 Đã mở ' : '🚪 Đã đóng ') + label, 1100); } });
+    return d;
+  }
+  makeBasementDoor(-3.0, 0.6, -3.5, 'phòng lối vào hầm');
+  makeBasementDoor(2.6, 0.6, 2.1, 'phòng nồi hơi');
+  makeBasementDoor(-0.7, -1.2, -1.2, 'kho đồ cũ');
+  makeBasementDoor(4.9, -1.2, 4.4, 'kho đông bắc');
+  /* cửa niêm phong (tĩnh): ván + nẹp chéo + ổ khoá to, collider cứng ngay khe cửa */
+  bxB(1.0, 2.1, 0.08, 0x4a3d2e, -5.15, -1.95, -1.2);
+  bxB(1.05, 0.18, 0.05, 0x6d5a44, -5.15, -1.15, -1.15); bxB(1.05, 0.18, 0.05, 0x6d5a44, -5.15, -2.75, -1.15);
+  const seal1 = bxB(1.15, 0.16, 0.05, 0x5d4c3c, -5.15, -1.95, -1.14); seal1.rotation.z = 0.72;
+  const seal2 = bxB(1.15, 0.16, 0.05, 0x5d4c3c, -5.15, -1.95, -1.13); seal2.rotation.z = -0.72;
+  bxB(0.22, 0.3, 0.08, 0x8a8f96, -5.15, -1.95, -1.1);
+  addCollider(-5.15, -1.2, 0.55, 0.16, -1);
+  /* miệng cầu thang hầm: vách 2 bên giếng + cầu thang gỗ 12 bậc xuống tây + tay vịn bắc */
+  wallB(0.12, 3, 2.1, 5.89, -1.5, 3.05); wallB(0.12, 3, 3.0, 6.96, -1.5, 3.5); // v19-fix4: vách tây giếng hầm dừng ở z=4.1, chừa lối ra đáy hầm về phòng nồi hơi
+  addCollider(5.89, 3.05, 0.08, 1.05, -1); // v19-fix4: vách tây giếng hầm (chừa lối ra đáy hầm z>4.42)
+  addCollider(6.96, 3.5, 0.08, 1.5, -1); // v19-fix3: vách đông giếng hầm chỉ chặn từ dưới hầm
+  for (let i = 0; i < 12; i++) {
+    const x = 2.125 + i * 0.25, topY = -(i + 1) * 0.25; // v19-fix3: bậc từ bắc (miệng hầm) xuống nam
+    bxB(0.9, 0.1, 0.27, i % 2 ? 0x4f3d2c : 0x5b4632, 6.42, topY - 0.05, x);
+  }
+  for (const sx of [6.02, 6.82]) {
+    const st = bxB(0.07, 0.28, 4.3, 0x3d2f22, sx, -1.62, 3.5);
+    st.rotation.x = Math.PI / 4; // v19-fix3: stringer dọc trục z, đầu nam thấp
+  }
+  const hra = bxB(0.06, 0.06, 4.3, 0x6e5138, 6.02, -0.62, 3.5); hra.rotation.x = Math.PI / 4;
+  for (let i = 0; i < 6; i++) { const z = 2.45 + i * 0.5; bxB(0.05, 0.85, 0.05, 0x3a2c1e, 6.02, 2.42 - z, z); }
+  /* nắp hầm phủ rêu bụi (bản lề mép tây, mở quạt lên phía tây) */
+  const mossTex = canvasTex64(ctx => {
+    ctx.fillStyle = '#4c4238'; ctx.fillRect(0, 0, 64, 64);
+    for (let i = 0; i < 40; i++) {
+      ctx.fillStyle = ['#3a332b', '#5a4c3c', '#66543f'][i % 3];
+      ctx.beginPath(); ctx.arc(Math.random() * 64, Math.random() * 64, 2 + Math.random() * 7, 0, 7); ctx.fill();
+    }
+    for (let i = 0; i < 34; i++) { // rêu xanh loang
+      ctx.fillStyle = i % 2 ? 'rgba(74,94,52,0.8)' : 'rgba(102,117,74,0.8)';
+      ctx.beginPath(); ctx.arc(Math.random() * 64, Math.random() * 64, 1.5 + Math.random() * 5, 0, 7); ctx.fill();
+    }
+    ctx.fillStyle = 'rgba(170,158,135,0.35)';
+    for (let i = 0; i < 60; i++) ctx.fillRect(Math.random() * 64, Math.random() * 64, 1.5, 1.5); // bụi
+    ctx.strokeStyle = 'rgba(24,20,16,0.6)';
+    for (let i = 0; i < 6; i++) { ctx.beginPath(); ctx.moveTo(Math.random() * 64, 0); ctx.lineTo(Math.random() * 64, 64); ctx.stroke(); }
+  }, 3, 1);
+  bxB(0.1, 0.06, 3.1, 0x2e2a24, 5.92, 0.03, 3.5); bxB(0.1, 0.06, 3.1, 0x2e2a24, 6.93, 0.03, 3.5); // gờ miệng hầm tây/đông
+  bxB(1.05, 0.06, 0.1, 0x2e2a24, 6.42, 0.03, 1.97); // gờ miệng hầm phía bắc (phía nam là bản lề)
+  hatchPivot = new THREE.Group(); hatchPivot.position.set(6.42, 0.03, 5.0); floor0Group.add(hatchPivot); // v19-fix3: bản lề mép nam miệng hầm (mở dựng về nam, miệng hầm phía bắc thông thoáng)
+  const hatchPanel = new THREE.Mesh(boxGeo(0.95, 0.07, 3.0), new THREE.MeshLambertMaterial({ map: mossTex }));
+  hatchPanel.position.set(0, 0.035, -1.5); hatchPivot.add(hatchPanel);
+  for (const lz of [-0.3, 0, 0.3]) { // đường ván nối trên nắp
+    const plank = new THREE.Mesh(boxGeo(0.05, 0.02, 3.0), mat(0x2e2620));
+    plank.position.set(lz, 0.075, -1.5); hatchPivot.add(plank);
+  }
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(0.11, 0.02, 5, 10), mat(0x2c2c30));
+  ring.position.set(0, 0.1, -2.72); ring.rotation.x = Math.PI / 2.3; hatchPivot.add(ring);
+  /* thùng carton + đồ cũ */
+  function carton(x, z, s, ry, y0) {
+    const base = y0 === undefined ? -3 : y0;
+    bxB(s, s * 0.75, s, 0x8a7355, x, base + s * 0.375, z, ry || 0);
+    bxB(s * 1.02, s * 0.05, s * 0.3, 0x6d5940, x, base + s * 0.76, z, ry || 0);
+  }
+  carton(-0.5, 1.3, 0.8, 0); carton(-0.45, 1.25, 0.65, 0.2, -2.4);
+  carton(-6.2, 4.4, 0.75, 0.15); carton(-5.35, 4.45, 0.6, -0.2);
+  carton(-3.0, -2.2, 0.85, 0.1); carton(-2.95, -2.15, 0.7, 0.35, -2.36); carton(-3.0, -3.1, 0.7, -0.15);
+  carton(3.2, -4.2, 0.8, 0.2); carton(6.2, -1.9, 0.7, -0.1);
+  addCollider(-0.5, 1.3, 0.5, 0.5, -1); addCollider(-6.2, 4.4, 0.45, 0.45, -1); addCollider(-3.0, -2.5, 0.55, 0.75, -1); addCollider(3.2, -4.2, 0.5, 0.5, -1); addCollider(6.2, -1.9, 0.45, 0.45, -1);
+  /* bàn thợ phòng lối vào (dọc tường tây) + dụng cụ */
+  bxB(0.7, 0.08, 2.2, 0x5b4632, -6.55, -2.05, 2.2);
+  for (const [lx, lz] of [[-6.8, 1.25], [-6.3, 1.25], [-6.8, 3.15], [-6.3, 3.15]]) bxB(0.08, 0.95, 0.08, 0x4a3525, lx, -2.52, lz);
+  bxB(0.6, 0.05, 2.0, 0x4a3525, -6.55, -2.75, 2.2);
+  bxB(0.3, 0.22, 0.25, 0x2e3438, -6.55, -1.85, 1.5); // ê tô
+  bxBb(0.5, 0.28, 0.28, 0x8a2f28, -6.55, -1.86, 2.8); // hộp đồ nghề đỏ
+  cylB(-6.6, -1.85, 2.1, 0.06, 0.16, 0x7d8f96); cylB(-6.45, -1.86, 2.35, 0.05, 0.13, 0x8a7355);
+  const ham = cylB(-6.5, -1.82, 2.5, 0.02, 0.3, 0x8a6d47); ham.rotation.z = Math.PI / 2.3;
+  addCollider(-6.55, 2.2, 0.42, 1.17, -1);
+  /* ngựa gỗ cũ trên thùng + bóng cũ */
+  const horse = new THREE.Group(); horse.position.set(-5.6, -3, 3.3); BN.add(horse);
+  const hpart = (w, h, d, color, px, py, pz) => { const m = new THREE.Mesh(boxGeo(w, h, d), mat(color)); m.position.set(px, py, pz); horse.add(m); return m; };
+  hpart(0.85, 0.3, 0.28, 0x7a5a3d, 0, 0.62, 0);
+  const hhead = hpart(0.3, 0.45, 0.22, 0x7a5a3d, 0.45, 0.9, 0); hhead.rotation.z = -0.4;
+  for (const [lx, lz] of [[-0.3, -0.1], [0.3, -0.1], [-0.3, 0.1], [0.3, 0.1]]) hpart(0.07, 0.4, 0.07, 0x6d5136, lx, 0.25, lz);
+  hpart(0.95, 0.05, 0.06, 0x5d4630, 0, 0.08, -0.14); hpart(0.95, 0.05, 0.06, 0x5d4630, 0, 0.08, 0.14);
+  addCollider(-5.6, 3.3, 0.5, 0.25, -1);
+  { const tedB = new THREE.Group(); tedB.position.set(-0.45, -1.92, 1.3); BN.add(tedB);
+    const tp = (geo, px, py, pz) => { const m = new THREE.Mesh(geo, mat(0x9a7a54)); m.position.set(px, py, pz); tedB.add(m); };
+    tp(new THREE.SphereGeometry(0.16, 7, 6), 0, 0.1, 0); tp(new THREE.SphereGeometry(0.115, 7, 6), 0, 0.34, 0); }
+  /* phòng nồi hơi/giặt: nồi hơi + bình phụ + ống khói/ống nước + máy giặt + chậu giặt */
+  cylB(3.4, -2.05, 3.6, 0.62, 1.75, 0x33393f, 10); // v19-fix3: nồi hơi dời tây, chừa giếng hầm đông
+  cylB(3.4, -1.05, 3.6, 0.3, 0.25, 0x3d454d, 8);
+  cylB(3.4, -0.2, 3.6, 0.14, 1.5, 0x2c3136, 8);
+  bxB(0.5, 0.7, 0.06, 0x22262b, 3.4, -2.3, 2.9);
+  const gauge = cylB(3.1, -1.7, 2.82, 0.07, 0.04, 0xd8d2c4, 10); gauge.rotation.x = Math.PI / 2;
+  addCollider(3.4, 3.6, 0.72, 0.72, -1);
+  cylB(6.35, -2.35, 1.35, 0.45, 1.3, 0x4a545e, 10); // v19-fix5: bình phụ dời góc đông-bắc phòng nồi hơi, tránh giếng hầm + lối đi
+  addCollider(6.35, 1.35, 0.5, 0.5, -1);
+  const pipe1 = cylB(3.6, -0.55, 4.62, 0.07, 5.2, 0x3a4148, 8); pipe1.rotation.z = Math.PI / 2;
+  const pipe2 = cylB(3.6, -0.85, 4.62, 0.05, 5.2, 0x454e57, 8); pipe2.rotation.z = Math.PI / 2;
+  const pipe3 = cylB(3.4, -0.55, 4.2, 0.07, 0.85, 0x3a4148, 8); pipe3.rotation.x = Math.PI / 2;
+  bxB(0.95, 1.05, 0.8, 0x9aa0a4, 1.8, -2.47, 4.2);
+  bxB(0.95, 0.05, 0.8, 0x7d848a, 1.8, -1.92, 4.2);
+  const wrim = cylB(1.8, -2.45, 3.79, 0.32, 0.04, 0x6d747b, 12); wrim.rotation.x = Math.PI / 2;
+  const wdoor = cylB(1.8, -2.45, 3.76, 0.27, 0.06, 0x22262b, 12); wdoor.rotation.x = Math.PI / 2;
+  addCollider(1.8, 4.2, 0.52, 0.45, -1);
+  bxBb(0.28, 0.3, 0.2, 0x2e6db4, 1.55, -1.75, 4.35); bxBb(0.24, 0.26, 0.18, 0xb03a30, 2.08, -1.77, 4.1);
+  bxB(1.1, 0.5, 0.6, 0x6d767e, 1.6, -2.75, 1.6); // v19-fix3: chậu giặt dời góc tây-bắc phòng nồi hơi
+  bxBb(0.9, 0.05, 0.45, 0x2c3842, 1.6, -2.52, 1.6);
+  cylB(1.6, -2.15, 1.92, 0.03, 0.5, 0x9aa3a8);
+  addCollider(1.6, 1.6, 0.58, 0.35, -1);
+  /* kệ hũ kho giữa-bắc + kho đông-bắc */
+  function shelfUnitX(cx) {
+    bxB(0.06, 2.0, 0.35, 0x4a3525, cx - 0.87, -2.0, -4.55); bxB(0.06, 2.0, 0.35, 0x4a3525, cx + 0.87, -2.0, -4.55);
+    for (const sy of [-2.6, -2.0, -1.45]) bxB(1.8, 0.05, 0.35, 0x5b4632, cx, sy, -4.55);
+    for (let i = 0; i < 4; i++) cylB(cx - 0.6 + i * 0.4, -2.44, -4.55, 0.09, 0.26, i % 2 ? 0x7d8f96 : 0x8a7355);
+    for (let i = 0; i < 3; i++) cylB(cx - 0.45 + i * 0.45, -1.29, -4.55, 0.08, 0.24, 0x6d7a6a);
+  }
+  shelfUnitX(-2.8); shelfUnitX(-0.6);
+  addCollider(-2.8, -4.55, 1.0, 0.32, -1); addCollider(-0.6, -4.55, 1.0, 0.32, -1);
+  bxB(0.35, 2.0, 0.06, 0x4a3525, 6.55, -2.0, -3.9); bxB(0.35, 2.0, 0.06, 0x4a3525, 6.55, -2.0, -2.1);
+  for (const sy of [-2.6, -2.0, -1.45]) bxB(0.35, 0.05, 1.9, 0x5b4632, 6.55, sy, -3.0);
+  for (let i = 0; i < 3; i++) cylB(6.55, -2.44, -3.55 + i * 0.55, 0.09, 0.26, i % 2 ? 0x8a7355 : 0x7d8f96);
+  addCollider(6.55, -3.0, 0.32, 1.05, -1);
+  const carpetRoll = cylB(0.7, -2.15, -4.3, 0.11, 1.9, 0x6d3a3a, 8); carpetRoll.rotation.z = 0.28;
+  /* xe đạp cũ kho đông-bắc */
+  const bike = new THREE.Group(); bike.position.set(5.3, -2.68, -3.4); bike.rotation.set(0, 0.5, 0.1); BN.add(bike);
+  for (const wx of [-0.45, 0.45]) {
+    const wheel = new THREE.Mesh(new THREE.TorusGeometry(0.32, 0.03, 5, 12), mat(0x23262b));
+    wheel.position.set(wx, 0, 0); bike.add(wheel);
+  }
+  const bframe = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.95, 5), mat(0x6e3b32));
+  bframe.rotation.z = Math.PI / 2 - 0.12; bike.add(bframe);
+  addCollider(5.3, -3.4, 0.55, 0.35, -1);
+  /* hành lang hầm: thảm cũ loang, thùng gỗ, thùng phuy rỉ */
+  bxB(7.0, 0.03, 1.1, 0x4a3a3d, 0.5, -2.98, -0.3);
+  bxBb(7.0, 0.035, 0.12, 0x6d5a55, 0.5, -2.975, -0.78); bxBb(7.0, 0.035, 0.12, 0x6d5a55, 0.5, -2.975, 0.18);
+  bxB(0.8, 0.6, 0.8, 0x6e5138, 6.3, -2.7, 0.2); bxB(0.65, 0.5, 0.65, 0x5d4630, 6.25, -2.15, 0.2, 0.3);
+  addCollider(6.3, 0.2, 0.48, 0.48, -1);
+  cylB(-6.3, -2.5, -0.7, 0.34, 1.0, 0x5a4a3a, 10); cylB(-6.3, -1.95, -0.7, 0.36, 0.08, 0x4a3d30, 10);
+  addCollider(-6.3, -0.7, 0.38, 0.38, -1);
+  cylB(2.0, -2.98, -0.3, 0.18, 0.04, 0x22262b, 10); // miệng thoát sàn
+  /* đống bụi ở góc */
+  for (const [dx, dz, dr] of [[-6.4, 4.5, 0.5], [6.4, -4.4, 0.45], [-1.2, -4.4, 0.4], [6.5, 4.5, 0.5], [-6.5, -1.4, 0.4]]) {
+    const pile = new THREE.Mesh(new THREE.SphereGeometry(dr, 7, 5), mat(0x6d675c));
+    pile.position.set(dx, -2.97, dz); pile.scale.y = 0.22; BN.add(pile);
+  }
+  /* mạng nhện (mặt phẳng texture tơ vẽ canvas, 2 mặt) */
+  const webTex = (() => {
+    const c = document.createElement('canvas'); c.width = c.height = 128;
+    const x2 = c.getContext('2d');
+    x2.strokeStyle = 'rgba(230,235,240,0.85)'; x2.lineWidth = 1;
+    for (let i = 0; i < 8; i++) {
+      const a = i / 8 * Math.PI * 2;
+      x2.beginPath(); x2.moveTo(64, 64); x2.lineTo(64 + Math.cos(a) * 62, 64 + Math.sin(a) * 62); x2.stroke();
+    }
+    for (let r = 14; r < 62; r += 12) {
+      x2.beginPath();
+      for (let i = 0; i <= 8; i++) {
+        const a = i / 8 * Math.PI * 2, rr = r - (i % 2) * 3;
+        const px = 64 + Math.cos(a) * rr, py = 64 + Math.sin(a) * rr;
+        if (i) x2.lineTo(px, py); else x2.moveTo(px, py);
+      }
+      x2.stroke();
+    }
+    return new THREE.CanvasTexture(c);
+  })();
+  const webMat = new THREE.MeshBasicMaterial({ map: webTex, transparent: true, opacity: 0.5, depthWrite: false, side: THREE.DoubleSide });
+  function web(x, y, z, w, h, rx, ry) {
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), webMat);
+    m.position.set(x, y, z); m.rotation.set(rx, ry, 0); m.renderOrder = 3; BN.add(m); return m;
+  }
+  web(-6.65, -0.55, -1.05, 1.4, 1.2, 0.5, 0.8); web(6.65, -0.5, 0.35, 1.3, 1.1, -0.4, -0.7);
+  web(-1.2, -0.4, 3.8, 1.1, 1.0, 0.9, 0.2); web(-4.3, -0.6, 4.7, 1.2, 1.0, 0.2, 1.4);
+  web(0.9, -0.5, 4.7, 1.2, 1.0, 0.3, -0.5); web(-3.3, -0.5, -4.7, 1.3, 1.1, 0.6, 0.4);
+  web(6.7, -0.5, -4.7, 1.2, 1.0, -0.5, -1.0); web(-5.1, -0.5, -0.2, 1.2, 1.0, 0.9, 1.2);
+  /* đèn trần chập chờn: dây + bóng hành lang (đèn thật duy nhất của hầm) + 2 bóng giả phòng kề */
+  basementBulbMat = new THREE.MeshBasicMaterial({ color: 0xcfe0f2 });
+  function hangBulb(x, z, real) {
+    cylB(x, -0.35, z, 0.015, 0.7, 0x1c1c1c, 5);
+    const b = new THREE.Mesh(new THREE.SphereGeometry(0.06, 7, 6), basementBulbMat);
+    b.position.set(x, -0.78, z); BN.add(b);
+    if (real) {
+      basementLight = new THREE.PointLight(0xa8c4e0, 7, 11, 1.7);
+      basementLight.position.set(x, -0.95, z); BN.add(basementLight); roomLights.push(basementLight);
+    }
+  }
+  hangBulb(0.5, -0.3, true);
+  hangBulb(-3.0, 2.2, false);
+  hangBulb(3.5, 2.8, false);
+  /* ống nước nhỏ giọt dưới ống ngang phòng nồi hơi */
+  for (let i = 0; i < 3; i++) {
+    const dm = new THREE.MeshBasicMaterial({ color: 0x8fb4c8, transparent: true, opacity: 0.75 });
+    const drip = new THREE.Mesh(new THREE.SphereGeometry(0.03, 6, 5), dm);
+    drip.position.set(4.2, -0.8, 4.62); BN.add(drip);
+    basementDrips.push({ mesh: drip, off: i * 0.37 });
+  }
+  /* vết ố/mốc + máu cũ mờ trong hầm (dùng lại bộ decal sẵn) */
+  decal(moldTexB, 2.4, 1.6, -2.0, -1.5, -1.11, 0, 0, 0.75);
+  decal(moldTexA, 2.0, 1.5, 2.5, -1.6, 4.96, Math.PI, 0, 0.8);
+  decal(moldTexA, 2.0, 1.6, -5.1, -1.6, -4.96, 0, 0, 0.9);
+  decal(bloodTexB, 1.5, 1.5, -7.17, -1.9, -3.0, Math.PI / 2, 0.4, 0.85);
+}
+buildBasement();
+
+/* v19/B3: cập nhật hầm mỗi khung — nắp hầm xoay, đèn chập chờn, nước nhỏ giọt (không tạo object mới) */
+function updateBasement(t, dt) {
+  if (!hatchPivot) return;
+  hatchAngle += ((hatchOpen ? 1.45 : 0) - hatchAngle) * Math.min(1, dt * 4); // v19-fix3: mở dựng về nam (bản lề nam)
+  hatchPivot.rotation.x = hatchAngle; // v19-fix3: bản lề nam — xoay quanh trục x
+  for (const d of basementDrips) {
+    const cyc = (t * 0.45 + d.off) % 1;
+    d.mesh.position.y = -0.62 - cyc * 2.3;
+    d.mesh.scale.y = 1 + cyc * 2.2;
+    d.mesh.material.opacity = cyc > 0.92 ? 0 : 0.75;
+  }
+  if (basementLight) {
+    const n = Math.sin(t * 31.7) * Math.sin(t * 5.3 + 1.3);
+    const drop = (!calmMode && n > 0.92) ? 0.3 : 1;
+    basementLight.intensity = 7 * drop * (calmMode ? 1 : 0.92 + 0.08 * n);
+    if (basementBulbMat) basementBulbMat.color.setHex(drop < 1 ? 0x5a6a7a : 0xcfe0f2);
+  }
+}
+
 const player = { x: 0, z: 3.3, floor: 0, y: 0 }; // B2: spawn lùi lên z=3.3 vì cầu thang chiếm dải tường nam (trước z=3.9 nằm giữa cầu thang)
 let yaw = 0, pitch = 0, bobPhase = 0;
 const keys = new Set();
@@ -2133,6 +2454,7 @@ addEventListener('keydown', e => {
   if (k === 'f') toggleTorch();
   if (k === 'e') interact(); // B1: E chỉ gọi interact() — chọn đúng 1 vật gần nhất (cửa/tủ lạnh/ghế)
   if (k === 'r') resetView();
+  if (k === 'f3') { STORY.unlockBasement(); e.preventDefault(); } // v19/B3: test mở khoá hầm
 });
 addEventListener('keyup', e => keys.delete(e.key.toLowerCase()));
 
@@ -2251,21 +2573,29 @@ const WALK_ZONES = [ // vùng đi được (tâm người chơi): phòng -> ô c
   // ---- tầng lầu (sàn y=3.5) ----
   { x1: -7.0, x2: 7.0, z1: -4.6, z2: 1.9, f: 1 },        // các phòng phía bắc (chồng hành lang 0.7 ở z=1.2)
   { x1: -7.0, x2: 7.0, z1: 1.2, z2: 3.4, f: 1 },         // v16: hành lang lầu rộng (trước 1.4m, nay 2.2m theo tâm)
-  { x1: -7.0, x2: -1.4, z1: 3.4, z2: 4.6, f: 1 },         // chiếu nghỉ tây lầu: sàn thật trên sảnh/WC (trước xếp nhầm tầng 0 làm rớt tầng)
-  { x1: 4.9, x2: 7.0, z1: 2.0, z2: 4.9, f: 1 },           // chiếu nghỉ đông trên đầu cầu thang + sảnh ban công
-  { x1: 4.85, x2: 7.35, z1: 4.4, z2: 6.55, f: 1 },           // ban công góc đông (chồng chiếu nghỉ đông ở mặt tường nam)
+  { x1: -7.0, x2: -1.4, z1: 3.4, z2: 4.5, f: 1 },         // chiếu nghỉ tây lầu: sàn thật trên sảnh/WC (v18: thu mép nam về trong vùng tầng trệt z<=4.55)
+  { x1: 4.9, x2: 7.0, z1: 2.0, z2: 4.5, f: 1 },           // chiếu nghỉ đông trên đầu cầu thang + sảnh ban công (v18: thu mép nam về z<=4.5)
+  { x1: 4.85, x2: 7.35, z1: 4.2, z2: 6.55, f: 1 },           // ban công góc đông (chồng chiếu nghỉ đông 0.3 ở ngưỡng cửa)
   { x1: 6.9, x2: 8.8, z1: -0.5, z2: 1.9, f: 1 },          // v15: ban công đông (ban công thứ 2, cửa từ phòng đọc)
+  // ---- v19/B3: tầng hầm y=-3.0 (phòng niêm phong cố ý KHÔNG có vùng đi: không vào được cho tới khi cốt truyện mở) ----
+  { x1: -6.85, x2: 0.65, z1: 0.0, z2: 4.85, f: -1 },        // phòng lối vào hầm (chữa bàn thợ + chân cầu thang)
+  { x1: -6.85, x2: 6.85, z1: -1.2, z2: 0.6, f: -1 },        // hành lang hầm đông-tây
+  { x1: 0.95, x2: 6.85, z1: 0.0, z2: 4.85, f: -1 },         // phòng nồi hơi/giặt (đông-nam)
+  { x1: -3.25, x2: 1.05, z1: -4.75, z2: -0.6, f: -1 },      // kho đồ cũ (giữa-bắc)
+  { x1: 1.35, x2: 6.85, z1: -4.75, z2: -0.6, f: -1 },       // kho đông-bắc
 ];
 function inStair(x, z) { return x >= STAIR.x1 && x <= STAIR.x2 && z >= STAIR.z1 && z <= STAIR.z2; }
 function stairT(x, z) { return Math.max(0, Math.min(1, (x - STAIR.x1) / (STAIR.x2 - STAIR.x1))); } // 0=chân cầu thang, 1=chiếu nghỉ
-function floorForPoint(x, z) { // tầng của điểm đất: trong cầu thang giữ tầng đang đi; nơi chỉ thuộc 1 tầng thì theo tầng đó
-  if (inStair(x, z)) return player.floor;
-  let h0 = false, h1 = false;
+function inBasementStair(x, z) { return x >= BASESTAIR.x1 && x <= BASESTAIR.x2 && z >= BASESTAIR.z1 && z <= BASESTAIR.z2; } // v19/B3
+function baseStairT(x, z) { return Math.max(0, Math.min(1, (z - BASESTAIR.z1) / (BASESTAIR.z2 - BASESTAIR.z1))); } // v19-fix3: 0=miệng hầm phía bắc (mặt sàn), 1=đáy hầm phía nam
+function floorForPoint(x, z) { // v19: chỉ còn gọi khi đang ở cầu thang (bất kỳ); ngoài cầu thang step/testWalk giữ nguyên tầng hiện tại (khóa v18)
+  if (inStair(x, z) || inBasementStair(x, z)) return player.floor;
+  let h0 = false, h1 = false, hB = false;
   for (const wz of WALK_ZONES) {
-    if (x >= wz.x1 && x <= wz.x2 && z >= wz.z1 && z <= wz.z2) { if (wz.f) h1 = true; else h0 = true; }
+    if (x >= wz.x1 && x <= wz.x2 && z >= wz.z1 && z <= wz.z2) { if (wz.f === 1) h1 = true; else if (wz.f === -1) hB = true; else h0 = true; }
   }
-  if (h1 && !h0) return 1;
-  if (h0 && !h1) return 0;
+  const hits = (h0 ? 1 : 0) + (h1 ? 1 : 0) + (hB ? 1 : 0);
+  if (hits === 1) return h1 ? 1 : hB ? -1 : 0;
   return player.floor;
 }
 function hitRect(x, z, c) { return x + PR > c.minX && x - PR < c.maxX && z + PR > c.minZ && z - PR < c.maxZ; }
@@ -2273,6 +2603,8 @@ function blocked(x, z, floor) { // B2: blocked(x,z,floor) — gọi 2 tham số 
   const f = floor === undefined ? player.floor : floor;
   if (inStair(x, z)) // trong lòng cầu thang: chỉ tay vịn hai tầng mới chặn (điểm ra vào ở đầu thấp tự do)
     return colliders.some(c => c.tag === 'rail' && hitRect(x, z, c));
+  if (inBasementStair(x, z) && f !== 1) return !STORY.basementUnlocked || !hatchOpen; // v19/B3: nắp hầm khoá/đóng thì chặn miệng hầm (tầng 1 đi trên chiếu nghỉ tây cùng toạ độ xz không bị chặn)
+  if ((f === 0 || f === -1) && inBasementStair(player.x, player.z) && z >= BASESTAIR.z1 && z <= BASESTAIR.z2 && ((x < BASESTAIR.x1 && baseStairT(player.x, player.z) > 0.34 && baseStairT(player.x, player.z) < 0.66) || x > BASESTAIR.x2)) return true; // v19-fix3: đang ở cầu thang hầm không bước ngang ra 2 bên giếng ở đoạn giữa (ra phía tây chỉ ở đoạn miệng/đáy hầm)
   if (x >= -1.4 && x <= 4.9 && z > 3.4 && z < 3.55) return true; // dải lan can bắc cầu thang: không bước qua từ hành lang lầu/sảnh — chỗ này không có sàn lầu, bước qua là rớt tầng
   // Cánh cửa chính chưa mở đủ rộng thì chặn đúng ô cửa (chỉ tầng trệt)
   if (f === 0 && doorAngle < 1.2 && x + PR > -3.95 && x - PR < -2.45 && z + PR > 4.75 && z - PR < 5.15) return true;
@@ -2326,17 +2658,18 @@ function step(now) {
     const n = Math.max(len, 1);
     const mx = (cosY * ix - sinY * iz) / n * 2.6 * dt;
     const mz = (-sinY * ix - cosY * iz) / n * 2.6 * dt;
-    const px0 = player.x, pz0 = player.z, wasStair = inStair(px0, pz0);
-    // B2: kiểm va chạm theo tầng của ĐÍCH đến; rời cầu thang thì chốt tầng theo nửa cầu thang vừa đi
-    let nf = floorForPoint(player.x + mx, player.z);
-    if (!blocked(player.x + mx, player.z, nf)) { player.x += mx; if (!inStair(player.x, player.z)) player.floor = wasStair ? (stairT(player.x, player.z) > 0.5 ? 1 : 0) : nf; }
-    nf = floorForPoint(player.x, player.z + mz);
-    if (!blocked(player.x, player.z + mz, nf)) { player.z += mz; if (!inStair(player.x, player.z)) player.floor = wasStair ? (stairT(player.x, player.z) > 0.5 ? 1 : 0) : nf; }
+    const px0 = player.x, pz0 = player.z, wasStair = inStair(px0, pz0), wasBase = inBasementStair(px0, pz0) && player.floor !== 1; // v19/B3 (+fix4: tầng 1 đi ngang qua toạ độ giếng hầm không bị bắt xuống hầm)
+    // v18: ngoài cầu thang TUYỆT ĐỐI giữ nguyên tầng hiện tại khi kiểm tra đích đến (chỉ cầu thang mới đổi tầng);
+    // trước đây đích đến thuộc vùng-lầu-duy-nhất là bị xếp nhầm lên tầng 2 khi đi sát tường tầng trệt.
+    let nf = (wasStair || wasBase) ? floorForPoint(player.x + mx, player.z) : player.floor;
+    if (!blocked(player.x + mx, player.z, nf)) { player.x += mx; if (!inStair(player.x, player.z) && !inBasementStair(player.x, player.z)) player.floor = wasStair ? (stairT(player.x, player.z) > 0.5 ? 1 : 0) : wasBase ? (baseStairT(player.x, player.z) <= 0.5 ? 0 : -1) : nf; }
+    nf = (wasStair || wasBase) ? floorForPoint(player.x, player.z + mz) : player.floor;
+    if (!blocked(player.x, player.z + mz, nf)) { player.z += mz; if (!inStair(player.x, player.z) && !inBasementStair(player.x, player.z)) player.floor = wasStair ? (stairT(player.x, player.z) > 0.5 ? 1 : 0) : wasBase ? (baseStairT(player.x, player.z) <= 0.5 ? 0 : -1) : nf; }
     if (player.x === px0 && player.z === pz0) // kẹt góc chéo: trượt nhẹ tối đa 0.02/khung theo hướng chéo còn trống
       for (const [sx, sz] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) {
         const tx = player.x + sx * 0.02, tz = player.z + sz * 0.02;
-        const tf = floorForPoint(tx, tz);
-        if (!blocked(tx, tz, tf)) { player.x = tx; player.z = tz; if (!inStair(tx, tz)) player.floor = wasStair ? (stairT(tx, tz) > 0.5 ? 1 : 0) : tf; break; }
+        const tf = (wasStair || wasBase) ? floorForPoint(tx, tz) : player.floor;
+        if (!blocked(tx, tz, tf)) { player.x = tx; player.z = tz; if (!inStair(tx, tz) && !inBasementStair(tx, tz)) player.floor = wasStair ? (stairT(tx, tz) > 0.5 ? 1 : 0) : wasBase ? (baseStairT(tx, tz) <= 0.5 ? 0 : -1) : tf; break; }
       }
     bobPhase += dt * 7.5;
   }
@@ -2348,7 +2681,11 @@ function step(now) {
     const tt = Math.max(0, Math.min(1, (player.x - STAIR.x1) / (STAIR.x2 - STAIR.x1)));
     baseY = STAIR.yFrom + (STAIR.yTo - STAIR.yFrom) * tt;
     if (tt >= 0.99) player.floor = 1; else if (tt <= 0.01) player.floor = 0;
-  } else baseY = player.floor === 1 ? 3.5 : 0;
+  } else if (inBasementStair(player.x, player.z) && player.floor !== 1) { // v19/B3: cầu thang xuống hầm — cao độ nội suy 0 -> -3 chạy nam (fix4: chỉ khi không ở tầng 1)
+    const bt = baseStairT(player.x, player.z);
+    baseY = -3 * bt;
+    if (bt >= 0.99) player.floor = -1; else if (bt <= 0.01) player.floor = 0;
+  } else baseY = player.floor === 1 ? 3.5 : player.floor === -1 ? -3 : 0;
   player.y = baseY; playerBaseY = baseY; curFloor = player.floor;
   camBaseY += (baseY - camBaseY) * Math.min(1, dt * 7);
 
@@ -2384,10 +2721,12 @@ function step(now) {
 
   updateExterior(t, dt, camera, player); // ngoại cảnh: sương động, tuyết rơi, khói, đèn nháy
   updateSurroundings(t, dt, camera, player); // A/B/C: vòng sương, TV nhà hàng xóm, tủ lạnh/ghế, debug
+  updateBasement(t, dt); // v19/B3: nắp hầm, đèn chập chờn, ống nhỏ giọt
   updateLightBudget(); // B1: chỉ bật đèn pin + 2 đèn điểm gần nhất
   /* B2: ra vườn/đường xa (tầng trệt, z>8) thì ẩn cả hai nhóm nội thất — đỡ draw call khi ở ngoài */
   const hideInterior = player.floor === 0 && player.z > 8.0;
   floor0Group.visible = floor1Group.visible = !hideInterior;
+  floorNegGroup.visible = player.floor !== 1 && !hideInterior; // v19/B3: hầm hiện ở tầng trệt (qua nắp hầm) và dưới hầm; ẩn ở lầu 2/vườn xa
   renderer.render(scene, camera);
 }
 requestAnimationFrame(step);
