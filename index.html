@@ -41,11 +41,13 @@
 <div id="tools" class="pill" style="background:none;border:none">
   <button id="torchBtn" type="button">🔦 Đèn pin: BẬT</button>
   <button id="resetBtn" type="button">↺ Nhìn về TV</button>
+  <button id="doorBtn" type="button">🚪 Mở cửa</button>
 </div>
 <div id="err"></div>
 <div id="stick"><div id="knob"></div></div>
 <div id="lookHint" class="pill">Vuốt để nhìn</div>
-<div id="help" class="pill">🧭 Trái: joystick đi · Phải: vuốt nhìn · Máy tính: WASD + chuột (bấm vào màn hình) · F = đèn pin · R = nhìn về TV</div>
+<div id="doorHint" class="pill" style="display:none;left:50%;transform:translateX(-50%);top:54px">🚪 Bấm E để mở cửa</div>
+<div id="help" class="pill">🧭 Trái: joystick đi · Phải: vuốt nhìn · Máy tính: WASD + chuột (bấm vào màn hình) · F = đèn pin · R = nhìn về TV · E = mở cửa khi đứng gần cửa</div>
 
 <script>
   window.__pocReady = false;
@@ -135,7 +137,9 @@ box(12.4, 0.2, 10.4, 0x4b3421, 0, -0.1, 0);
 for (let i = 0; i < 10; i++) box(12.4, 0.03, 1.0, i % 2 ? 0x543824 : 0x46301e, 0, 0.012, -4.5 + i);
 box(12.4, 0.2, 10.4, 0x2c2118, 0, 3.4, 0);                    // trần
 box(12.4, 3.4, 0.2, 0x5e2f2c, 0, 1.7, -5.1);                  // tường bắc (TV, lò sưởi)
-box(12.4, 3.4, 0.2, 0x59302c, 0, 1.7, 5.1);                   // tường nam (cửa ra hiên)
+box(2.425, 3.4, 0.2, 0x59302c, -4.9875, 1.7, 5.1);          // tường nam trái (trừ ô cửa)
+box(8.825, 3.4, 0.2, 0x59302c, 1.7875, 1.7, 5.1);            // tường nam phải (trừ ô cửa)
+box(1.15, 1.05, 0.2, 0x59302c, -3.2, 2.88, 5.1);             // đà trên cửa (từ y 2.35 lên trần)
 box(0.2, 3.4, 10.4, 0x4c3a30, -6.1, 1.7, 0);                  // tường tây (kệ)
 box(0.2, 3.4, 10.4, 0x4c3a30, 6.1, 1.7, 0);                   // tường đông (cửa sổ)
 
@@ -233,20 +237,64 @@ for (let s = 0; s < 3; s++) {
     box(0.3, 0.42, 0.26, shelfCols[(s * 6 + i) % shelfCols.length], -5.66, 0.8 + s * 0.62, -0.35 + i * 0.38);
 }
 
-// --- Cửa ra hiên ở tường nam (sau lưng lúc mới vào) + vòng nguyệt quế + khe sáng lạnh dưới cửa ---
-box(1.15, 2.35, 0.09, 0x4a3525, -3.2, 1.18, 4.95);
-box(0.8, 0.85, 0.04, 0x5b4330, -3.2, 1.65, 4.89);
-box(0.8, 0.7, 0.04, 0x5b4330, -3.2, 0.62, 4.89);
+// --- Cửa ra hiên: cánh cửa xoay theo bản lề trái, mở vào trong phòng ---
 box(0.14, 2.45, 0.07, 0x3a2817, -2.55, 1.22, 4.94); // nẹp khung cửa bên phải
 box(0.14, 2.45, 0.07, 0x3a2817, -3.85, 1.22, 4.94); // nẹp khung cửa bên trái
-const knob = new THREE.Mesh(new THREE.SphereGeometry(0.06, 6, 5), solid(0xd9a441));
-knob.position.set(-2.82, 1.15, 4.86); scene.add(knob);
-const wreath = new THREE.Mesh(new THREE.TorusGeometry(0.27, 0.075, 6, 9), mat(0x27573a));
-wreath.position.set(-3.2, 1.78, 4.82); scene.add(wreath);
-const bow = new THREE.Mesh(new THREE.SphereGeometry(0.07, 6, 5), solid(0xe5484d));
-bow.position.set(-3.2, 1.5, 4.78); scene.add(bow);
-box(1.05, 0.035, 0.03, 0xbcd6f2, -3.2, 0.03, 4.9, { basic: true }); // ánh sáng lạnh lọt khe cửa
+const doorPivot = new THREE.Group();
+doorPivot.position.set(-3.775, 0, 4.95); // bản lề ở mép trái cửa
+scene.add(doorPivot);
+function doorPart(mesh, x, y, z) { mesh.position.set(x, y, z); doorPivot.add(mesh); return mesh; }
+doorPart(new THREE.Mesh(new THREE.BoxGeometry(1.15, 2.35, 0.08), mat(0x4a3525)), 0.575, 1.18, 0);
+doorPart(new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.85, 0.04), mat(0x5b4330)), 0.575, 1.65, -0.06);
+doorPart(new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.7, 0.04), mat(0x5b4330)), 0.575, 0.62, -0.06);
+doorPart(new THREE.Mesh(new THREE.SphereGeometry(0.06, 6, 5), solid(0xd9a441)), 1.0, 1.15, -0.09); // nắm cửa
+doorPart(new THREE.Mesh(new THREE.TorusGeometry(0.27, 0.075, 6, 9), mat(0x27573a)), 0.575, 1.78, -0.11); // vòng nguyệt quế
+doorPart(new THREE.Mesh(new THREE.SphereGeometry(0.07, 6, 5), solid(0xe5484d)), 0.575, 1.5, -0.17);       // nơ đỏ
+const doorLightStrip = box(1.05, 0.035, 0.03, 0xbcd6f2, -3.2, 0.03, 4.9, { basic: true }); // sáng lạnh lọt khe cửa (ẩn khi cửa mở)
 box(1.3, 0.03, 0.55, 0x33241a, -3.2, 0.02, 4.55);                    // thảm chùi chân
+
+// --- Hiên nhỏ ngoài cửa: sàn tối, tường vách, cửa sổ mờ sương + đèn hiên vàng ---
+box(1.9, 0.12, 2.95, 0x35302a, -3.2, -0.05, 6.55);                    // sàn hiên
+box(1.9, 0.1, 2.95, 0x2c2118, -3.2, 2.62, 6.55);                      // trần hiên
+box(0.18, 2.6, 2.95, 0x4c3830, -4.05, 1.3, 6.55);                    // vách trái hiên
+box(0.18, 2.6, 2.95, 0x4c3830, -2.35, 1.3, 6.55);                    // vách phải hiên
+box(1.9, 2.6, 0.18, 0x45332c, -3.2, 1.3, 7.95);                      // tường cuối hiên
+box(0.72, 0.92, 0.04, 0x9db8cc, -3.2, 1.72, 7.84, { basic: true });  // cửa sổ mờ sương cuối hiên
+box(0.86, 0.08, 0.05, 0x3a2817, -3.2, 2.22, 7.83);
+box(0.86, 0.08, 0.05, 0x3a2817, -3.2, 1.22, 7.83);
+const porchBulb = new THREE.Mesh(new THREE.SphereGeometry(0.07, 6, 5), solid(0xffc37a));
+porchBulb.position.set(-3.92, 2.25, 6.3); scene.add(porchBulb);
+const porchLight = new THREE.PointLight(0xffc37a, 3, 6, 1.8);
+porchLight.position.set(-3.85, 2.2, 6.3); scene.add(porchLight);
+box(0.8, 0.06, 0.5, 0xaebdc9, -3.65, 0.03, 7.5);                      // tuyết đọng góc hiên
+box(0.6, 0.06, 0.4, 0xa3b4c2, -2.8, 0.03, 5.6);                       // tuyết đọng cạnh cửa
+
+// --- Vết ố cũ kỹ + vệt máu loang nhẹ trên tường (kinh dị vừa phải, chất phẳng PS1) ---
+function flatPatch(w, h, color, x, y, z, ry = 0, rz = 0) {
+  const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, 0.03), solid(color));
+  m.position.set(x, y, z); m.rotation.set(0, ry, rz); scene.add(m); return m;
+}
+function bloodSmear(x, y, z, ry, s = 1) { // cụm vệt đỏ sẫm loang + nhỏ xuống 1 chút; lệch theo mặt tường (ry)
+  const ox = off => Math.cos(ry) * off, oz = off => -Math.sin(ry) * off;
+  flatPatch(0.42 * s, 0.3 * s, 0x4a0f0f, x, y, z, ry);
+  flatPatch(0.26 * s, 0.5 * s, 0x5e1616, x + ox(0.1 * s), y - 0.25 * s, z + oz(0.1 * s), ry);
+  flatPatch(0.13 * s, 0.34 * s, 0x3d0b0b, x + ox(-0.14 * s), y - 0.18 * s, z + oz(-0.14 * s), ry);
+}
+// Tường bắc (mặt trong z=-5.0): ố ẩm góc trên phải, nứt chéo, máu loang gần lò sưởi
+flatPatch(1.0, 0.65, 0x2e2419, 2.6, 2.65, -4.97);
+flatPatch(0.6, 0.4, 0x3a2d1d, 3.2, 2.3, -4.97);
+flatPatch(0.9, 0.07, 0x1a120b, -1.4, 2.2, -4.97, 0, 0.5);
+flatPatch(0.7, 0.06, 0x1a120b, -1.15, 1.95, -4.97, 0, -0.35);
+bloodSmear(-2.9, 1.35, -4.97, 0, 1.0);
+// Tường đông (mặt trong x=6.0): ố dưới cửa sổ
+flatPatch(0.85, 0.5, 0x2e2419, 5.97, 0.55, -0.4, Math.PI / 2);
+flatPatch(0.5, 0.3, 0x3a2d1d, 5.97, 0.95, 0.25, Math.PI / 2);
+// Tường tây (mặt trong x=-6.0): ố sau kệ + vệt máu mờ thấp gần sàn
+flatPatch(0.8, 0.55, 0x2e2419, -5.97, 2.5, 2.2, Math.PI / 2);
+bloodSmear(-5.97, 0.55, 3.4, Math.PI / 2, 0.8);
+// Tường nam trong phòng (mặt trong z=5.0): ố cạnh cửa + vệt nhỏ dọc khung cửa phải
+flatPatch(0.65, 0.45, 0x2e2419, -4.6, 2.7, 4.97);
+bloodSmear(-2.15, 1.1, 4.97, 0, 0.7);
 
 // --- Vòng đèn trang trí dọc tường bắc ---
 for (let i = 0; i < 12; i++) {
@@ -264,6 +312,7 @@ addEventListener('keydown', e => {
   const k = e.key.toLowerCase();
   keys.add(k);
   if (k === 'f') toggleTorch();
+  if (k === 'e') toggleDoor();
   if (k === 'r') resetView();
 });
 addEventListener('keyup', e => keys.delete(e.key.toLowerCase()));
@@ -277,6 +326,25 @@ function toggleTorch() {
 }
 torchBtn.onclick = toggleTorch;
 document.getElementById('resetBtn').onclick = resetView;
+
+// Mở/đóng cửa ra hiên: chỉ khi đứng gần cửa (nút 🚪 hoặc phím E)
+const DOOR_MAX = 1.85; // mở ~106 độ, áp sát tường trong phía trái
+let doorOpen = false, doorAngle = 0;
+const doorBtn = document.getElementById('doorBtn');
+const doorHint = document.getElementById('doorHint');
+function nearDoor() { return Math.hypot(player.x + 3.2, player.z - 4.9) < 2.3; }
+function toggleDoor() {
+  if (!nearDoor()) {
+    doorHint.textContent = '🚪 Lại gần cửa (cửa ở tường nam) rồi bấm nút cửa/E';
+    doorHint.style.display = 'block'; return;
+  }
+  if (doorOpen && player.x > -3.85 && player.x < -2.55 && player.z > 4.35 && player.z < 5.6) {
+    doorHint.textContent = '🚪 Đang đứng chắn cửa — lùi ra một chút rồi đóng'; return;
+  }
+  doorOpen = !doorOpen;
+  doorBtn.textContent = doorOpen ? '🚪 Đóng cửa' : '🚪 Mở cửa';
+}
+doorBtn.onclick = toggleDoor;
 
 // Chuột: bấm vào màn hình để khoá con trỏ (chỉ máy tính), di chuột để nhìn
 canvas.addEventListener('click', () => {
@@ -331,7 +399,13 @@ stick.addEventListener('pointercancel', endStick);
 /* ================= Va chạm: tách trục X/Z để trượt dọc tường ================= */
 const PR = 0.32; // bán kính người
 function blocked(x, z) {
-  if (x < -ROOM.x || x > ROOM.x || z < ROOM.zMin || z > ROOM.zMax) return true;
+  // Cánh cửa chưa mở đủ rộng thì chặn đúng ô cửa
+  if (doorAngle < 1.2 && x + PR > -3.775 && x - PR < -2.625 && z + PR > 4.75 && z - PR < 5.15) return true;
+  if (z > ROOM.zMax) { // ra khỏi phòng phía nam: chỉ qua ô cửa và hiên nhỏ
+    if (z < 5.35) return !(x > -3.45 && x < -2.95);
+    return !(x > -3.65 && x < -2.75 && z < 7.55);
+  }
+  if (x < -ROOM.x || x > ROOM.x || z < ROOM.zMin) return true;
   return colliders.some(c => x + PR > c.minX && x - PR < c.maxX && z + PR > c.minZ && z - PR < c.maxZ);
 }
 
@@ -392,6 +466,17 @@ function step(now) {
     m.color.setHex(bulbCols[i % 4]);
     if ((i % 2) === phase) m.color.multiplyScalar(0.4);
   });
+
+  // Cửa xoay mượt về trạng thái đóng/mở; khe sáng chỉ còn khi cửa đóng
+  doorAngle += ((doorOpen ? DOOR_MAX : 0) - doorAngle) * Math.min(1, dt * 5);
+  doorPivot.rotation.y = doorAngle;
+  doorLightStrip.visible = doorAngle < 0.4;
+  if (nearDoor()) {
+    doorHint.textContent = doorOpen ? '🚪 Đã mở — bấm E để đóng cửa' : '🚪 Bấm E / nút cửa để mở cửa';
+    doorHint.style.display = 'block';
+  } else if (doorHint.textContent.indexOf('Lại gần') !== 0) {
+    doorHint.style.display = 'none';
+  }
 
   renderer.render(scene, camera);
 }
