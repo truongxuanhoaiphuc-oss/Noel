@@ -466,7 +466,8 @@ for (let i = 0; i < 12; i++) // chấm tuyết bám kính
 
 // --- Kệ sách/hàng tường tây ---
 // v28: 3 tủ sách GLB (Kenney CC0) xoay mặt ra đông, cao 1.95 (rộng ~0.92/tủ, sâu ~0.57)
-for (const bz of [-0.35, 0.6, 1.55]) glbAdd('bookcase', -6.91, 0, bz, { h: 1.95, ry: Math.PI / 2 });
+// v29: model có MẶT MỞ ở -Z, LƯNG ở +Z → ry=-PI/2 để lưng (-Z sau xoay = -X) áp tường tây, mặt mở ra đông (đúng như chú thích cũ)
+for (const bz of [-0.35, 0.6, 1.55]) glbAdd('bookcase', -6.91, 0, bz, { h: 1.95, ry: -Math.PI / 2 });
 addCollider(-6.9, 0.6, 0.4, 1.3);
 const shelfCols = [0xa62b2b, 0x2e7d46, 0xd9a441, 0x4d7dd1, 0x8e5bb5, 0xd97641];
 
@@ -483,14 +484,13 @@ function chair(x, z, ry) { // ghế gỗ đơn giản, quay mặt theo ry
 }
 // v28: bàn ăn GLB (table.glb) mặt bàn cao 0.805 như cũ → quà/đĩa/cốc trên bàn (y 0.85+) vẫn khớp
 glbAdd('table', 4.0, 0, 3.1, { h: 0.805 });
-box(0.3, 0.22, 0.3, 0xa62b2b, 3.7, 0.96, 3.0);            // quà nhỏ trên bàn ăn
+glbAdd('gift', 3.7, 0.805, 3.0, { h: 0.3, ry: 0.2 }); // v29: quà trên bàn ăn = GLB (thay hộp tự dựng + ruy băng vàng)
 for (const [px2, pz2] of [[3.4, 2.85], [4.6, 2.85], [4.0, 3.35]]) { // v14: đĩa + cốc trên bàn ăn
   const plate = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.11, 0.03, 10), mat(0xd8d2c4));
-  plate.position.set(px2, 0.87, pz2); floor0Group.add(plate);
+  plate.position.set(px2, 0.82, pz2); floor0Group.add(plate); // v29: hạ xuống đúng mặt bàn 0.805 (bỏ khăn trải bàn cũ cao 0.85)
   const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.04, 0.09, 8), mat(0xb03a30));
-  cup.position.set(px2 + 0.2, 0.9, pz2 + 0.08); floor0Group.add(cup);
+  cup.position.set(px2 + 0.2, 0.85, pz2 + 0.08); floor0Group.add(cup);
 }
-box(0.32, 0.05, 0.1, 0xffd34d, 3.7, 1.05, 3.0, { basic: true });
 addCollider(4.0, 3.1, 1.3, 0.8);
 chair(3.45, 2.3, 0); chair(4.7, 2.3, 0);                  // 2 ghế phía bắc bàn, quay mặt vào bàn
 chair(4.05, 3.92, Math.PI);                              // ghế phía nam bàn
@@ -1473,7 +1473,7 @@ function buildSurroundings() {
 /* --- Ngồi ghế + mở tủ lạnh (đồ sẵn trong tủ cho cốt truyện sau) --- */
 const SEATS = [
   { name: 'sofa', x: -0.9, z: 1.95, yaw: 0, eyeY: 1.3, tx: -0.9, tz: 1.95, r: 2.2 },
-  { name: 'ghế bành', x: -3.4, z: -2.4, yaw: -2.67, eyeY: 1.24, tx: -3.4, tz: -2.4, r: 1.9 },
+  { name: 'ghế bành', x: -3.4, z: -2.4, yaw: -2.67 + Math.PI, eyeY: 1.24, tx: -3.4, tz: -2.4, r: 1.9 }, // v29: camera ngồi = hướng mặt ghế (trước lệch π nên nhìn ra sau lưng)
   { name: 'ghế ăn', x: 3.45, z: 2.42, yaw: Math.PI, eyeY: 1.24, tx: 3.45, tz: 1.6, r: 1.15 },
   { name: 'ghế băng vườn', x: -1.55, z: 11.6, yaw: Math.PI / 2, eyeY: 1.18, tx: -2.3, tz: 11.6, r: 1.25 },
 ];
@@ -1761,7 +1761,7 @@ function buildSecondFloor() {
   for (const px of [-2.6, 0.8, 3.4]) { bx1(0.15, 2.4, 6.2, 0x66503f, px, 4.7, -1.9); addCollider(px, -1.9, 0.14, 3.1, 1); } // vách dọc kín tới vách hành lang mới z=1.2, không cửa — phòng nào cửa nấy ra hành lang
 
   /* --- Cửa phòng mở/đóng được (E/nút ✋ qua interact()): panel xoay theo bản lề --- */
-  function makeDoorX(cx, cz, floor, hingeX, swing, label, parent, gap = 1.0) { // cửa trên vách chạy theo x (v16: gap tùy chọn)
+  function makeDoorX(cx, cz, floor, hingeX, swing, label, parent, gap = 1.0, noLintel = false) { // cửa trên vách chạy theo x (v16: gap tùy chọn; v29: noLintel khi đã có đà sẵn)
     const pivot = new THREE.Group();
     pivot.position.set(hingeX, floor ? 3.5 : 0, cz); parent.add(pivot);
     const panel = new THREE.Mesh(boxGeo(gap, 2.05, 0.06), mat(0x5b4330));
@@ -1770,6 +1770,11 @@ function buildSecondFloor() {
     inner.position.set(cx - hingeX, 1.05, 0); pivot.add(inner);
     const knob = new THREE.Mesh(new THREE.SphereGeometry(0.045, 6, 5), solid(0xd9a441));
     knob.position.set(cx - hingeX + 0.38, 1.0, 0.09); pivot.add(knob);
+    const lintelH = floor === 1 ? 0.35 : 1.29;
+    if (!noLintel) { // v29: đà bít khe hở phía trên cửa (cửa cao 2.05, vách lầu 2.4 / vách tầng trệt 3.34) — gắn vào parent để không xoay theo cánh
+      const lintel = new THREE.Mesh(boxGeo(gap, lintelH, 0.16), mat(floor === 1 ? 0x66503f : 0x7d8f8a));
+      lintel.position.set(cx, (floor === 1 ? 3.5 : 0) + 2.05 + lintelH / 2, cz); parent.add(lintel);
+    }
     const d = { pivot, open: false, swing, floor, minX: cx - gap / 2, maxX: cx + gap / 2, minZ: cz - 0.16, maxZ: cz + 0.16 };
     interiorDoors.push(d);
     INTERACTABLES.push({ id: 'door-' + label, x: cx, z: cz, floor, radius: 1.7,
@@ -1777,13 +1782,19 @@ function buildSecondFloor() {
       action: () => { d.open = !d.open; showToast((d.open ? '🚪 Đã mở ' : '🚪 Đã đóng ') + label, 1100); } });
     return d;
   }
-  function makeDoorZ(cx, cz, floor, hingeZ, swing, label, parent, gap = 1.0) { // cửa trên vách chạy theo z (v16: gap tùy chọn)
+  function makeDoorZ(cx, cz, floor, hingeZ, swing, label, parent, gap = 1.0, noLintel = false) { // cửa trên vách chạy theo z (v16: gap tùy chọn; v29: noLintel)
     const pivot = new THREE.Group();
     pivot.position.set(cx, floor ? 3.5 : 0, hingeZ); parent.add(pivot);
     const panel = new THREE.Mesh(boxGeo(0.06, 2.05, gap), mat(0x5b4330));
     panel.position.set(0, 1.03, cz - hingeZ); pivot.add(panel);
     const knob = new THREE.Mesh(new THREE.SphereGeometry(0.045, 6, 5), solid(0xd9a441));
     knob.position.set(0.09, 1.0, cz - hingeZ + 0.38); pivot.add(knob);
+    /* v29: đà bít khe phía trên cửa (xem makeDoorX) */
+    if (!noLintel) {
+      const lintelH = floor === 1 ? 0.35 : 1.29;
+      const lintelZ = new THREE.Mesh(boxGeo(0.16, lintelH, gap), mat(floor === 1 ? 0x66503f : 0x7d8f8a));
+      lintelZ.position.set(cx, (floor === 1 ? 3.5 : 0) + 2.05 + lintelH / 2, cz); parent.add(lintelZ);
+    }
     const d = { pivot, open: false, swing, floor, minX: cx - 0.16, maxX: cx + 0.16, minZ: cz - gap / 2, maxZ: cz + gap / 2 };
     interiorDoors.push(d);
     INTERACTABLES.push({ id: 'door-' + label, x: cx, z: cz, floor, radius: 1.7,
@@ -1795,8 +1806,8 @@ function buildSecondFloor() {
   makeDoorX(-0.9, 1.2, 1, -1.6, 1.75, 'phòng trẻ em', F1, 1.4);
   makeDoorX(2.1, 1.2, 1, 1.4, 1.75, 'phòng tắm', F1, 1.4);
   makeDoorX(5.3, 1.2, 1, 4.6, 1.75, 'phòng đọc', F1, 1.4);
-  makeDoorX(6.1, 5.1, 1, 5.4, 1.75, 'cửa ban công', F1, 1.4);
-  makeDoorZ(7.3, 0.7, 1, 0.0, -1.75, 'cửa ban công đông', F1, 1.4); // v15: cửa ban công đông từ phòng đọc
+  makeDoorX(6.1, 5.1, 1, 5.4, 1.75, 'cửa ban công', F1, 1.4, true); // v29: đã có đà 0.3 sẵn trên cửa (y 5.6..5.9) nên không thêm
+  makeDoorZ(7.3, 0.7, 1, 0.0, -1.75, 'cửa ban công đông', F1, 1.4, true); // v15: cửa ban công đông từ phòng đọc (v29: đã có đà 0.35 sẵn)
 
   /* --- Cầu thang dọc tường nam v13: kéo dài về bên phải (run x -1.4..4.9, 18 bậc đỡ dốc),
      đầu cao đổ ra chiếu nghỉ đông dính tường nam/hành lang; tay vịn bắc chạy suốt, lối vào ở đầu thấp phía tây. --- */
@@ -1921,7 +1932,7 @@ function buildSecondFloor() {
     starL.position.set(-2.4, 4.55, 0.95); F1.add(starL); }
   glbAdd('toybox', -2.15, 3.5, -0.9, { h: 0.45, ry: 0.3, parent: F1 }); // v28: thùng đồ chơi GLB (Pickup Crate, có texture)
   { const ball = new THREE.Mesh(new THREE.SphereGeometry(0.14, 7, 6), solid(0xe5484d)); ball.position.set(-2.25, 4.02, -1.0); F1.add(ball); }
-  addCollider(-2.15, -0.9, 0.37, 0.37, 1);
+  addCollider(-2.15, -0.9, 0.29, 0.30, 1); // v29: khít thùng đồ chơi GLB (0,46x0,48) thay vì 0,74 vuông
   { const rug2 = new THREE.Mesh(new THREE.CylinderGeometry(0.7, 0.7, 0.03, 18), rugMat); rug2.position.set(-0.1, 3.535, 0.2); F1.add(rug2); } // v24: thảm tròn texture vòng đồng tâm nearest
   /* v24: rương đồ chơi nắp hé (gỗ texture + nẹp sắt + đồ chơi thò ra) sát vách đông phòng trẻ em */
   box(0.55, 0.34, 0.42, 0, 0.42, 3.69, -0.25, { parent: F1, mat: woodMat }); // thân rương
@@ -1958,16 +1969,11 @@ function buildSecondFloor() {
   bx1(0.52, 0.09, 0.5, 0x9a5a44, 6.3, 4.06, -1.9); // v14: đệm ghế làm việc
   bx1(0.07, 0.25, 0.45, 0x6e3b2e, 6.02, 4.22, -1.9); bx1(0.07, 0.25, 0.45, 0x6e3b2e, 6.58, 4.22, -1.9); // v14: tay vịn ghế
   addCollider(6.3, -1.9, 0.28, 0.28, 1);
-  bx1(0.35, 2.0, 1.6, 0x4a3525, 7.0, 4.5, -0.9);                              // kệ sách cao tường đông
-  for (const sy of [3.95, 4.5, 5.05]) {
-    bx1(0.3, 0.05, 1.5, 0x5b4330, 7.0, sy, -0.9);
-    for (let i = 0; i < 6; i++) bx1(0.22, 0.42, 0.2, shelfCols[(i + (sy * 2 | 0)) % shelfCols.length], 6.92, sy + 0.24, -1.55 + i * 0.24);
-  }
-  bx1(0.42, 0.1, 1.72, 0x3a2c1e, 7.0, 5.55, -0.9); // v14: viền nóc kệ sách cao
-  cyl1(7.0, 5.72, -1.45, 0.07, 0.24, 0x2e6db4); // v14: bình hoa trên nóc kệ
-  bx1(0.04, 1.9, 0.08, 0x3a2c1e, 6.81, 4.5, -0.9); // v15: nẹp giữa mặt kệ sách cao
-  bx1(0.42, 0.14, 1.72, 0x3a2c1e, 7.0, 3.57, -0.9); // v15: đế kệ sách cao
-  addCollider(7.0, -0.9, 0.2, 0.82, 1);
+  // v29: kệ sách cao tường đông = 2 tủ sách GLB (Kenney CC0, h 2.0 → rộng 0.94/sâu 0.59)
+  // Model có LƯNG ở +Z; ry=+PI/2 xoay +Z → +X nên lưng áp tường đông x=7.2, mặt mở ra phòng (tây).
+  for (const bz of [-1.42, -0.48]) glbAdd('bookcase', 6.89, 3.5, bz, { h: 2.0, ry: Math.PI / 2, parent: F1 });
+  addCollider(6.9, -0.95, 0.3, 0.95, 1);
+  cyl1(6.89, 5.62, -1.42, 0.07, 0.24, 0x2e6db4); // bình hoa trên nóc tủ sách (nóc GLB cao 2.0 → 5.50..5.74)
   bx1(0.32, 0.8, 1.2, 0x4a3525, 3.68, 3.9, -3.6); // v14: kệ thấp sát vách x=3.4                             // kệ thấp tường x=2.6
   for (let i = 0; i < 5; i++) bx1(0.18, 0.34, 0.16, shelfCols[i % shelfCols.length], 3.78, 4.12, -4.05 + i * 0.18);
   bx1(0.3, 0.05, 1.1, 0x5b4330, 3.68, 4.32, -3.6);
@@ -1981,11 +1987,13 @@ function buildSecondFloor() {
   bx1(0.06, 0.55, 0.7, 0x2e2118, 7.14, 4.9, -3.5); bx1b(0.07, 0.44, 0.58, 0xd97641, 7.14, 4.9, -3.5);
 
   /* --- Phòng tắm riêng (x 0.8..3.4, z -5..2.0 — cửa ra hành lang x=2.1) --- */
-  // v28: bồn tắm GLB (CreativeTrio CC0) dài 1.6 dọc vách đông; model dài theo X nên xoay PI/2
-  glbAdd('bathtub', 2.85, 3.5, -3.9, { w: 0.78, d: 1.6, ry: Math.PI / 2, parent: F1 });
-  cyl1(2.85, 4.3, -4.45, 0.03, 0.4, 0x9aa3a8);                                // vòi + sen cầm
-  bx1(0.2, 0.08, 0.12, 0x9aa3a8, 2.85, 4.52, -4.42);
-  addCollider(2.85, -3.9, 0.45, 0.88, 1);
+  // v29: bồn tắm GLB dài theo trục X (model 1.417 x 0.788 x 0.631) → scale theo w:1.5 cho dài 1.5,
+  // cao bbox 0.834 nhưng VÀNH thật ở 0.55 (đo từ đỉnh model) = đúng cao độ ván ngang/chai/núm vòi cũ (0.62-0.72)
+  glbAdd('bathtub', 2.85, 3.5, -3.9, { w: 1.5, ry: Math.PI / 2, parent: F1 });
+  /* v29: bồn GLB đã có vòi riêng → bỏ vòi/sen tự dựng + 2 núm vòi + ván ngang + chai cũ (chúng lơ lửng
+     vì vành bồn thật chỉ cao 0.57, không phải 0.78 như bbox). Chỉ giữ 1 khăn gấp đặt trên vành tây. */
+  bx1(0.16, 0.05, 0.36, 0xf2ead8, 2.57, 4.10, -3.7); // khăn gấp trên vành bồn (đáy 4.075 = mặt vành)
+  addCollider(2.85, -3.9, 0.37, 0.78, 1); // v29: khít theo bồn thật (0.67 x 1.5) thay vì 0.9 x 1.76
   cyl1(1.25, 3.85, -4.5, 0.07, 0.7, 0xd8d2c4);                                // chậu rửa sát vách tây
   bx1(0.5, 0.12, 0.65, 0xe8e4da, 1.25, 4.28, -4.5);
   bx1(0.05, 0.75, 0.6, 0x2e2118, 0.92, 4.9, -4.5); bx1b(0.06, 0.62, 0.48, 0x9fb4c4, 0.93, 4.9, -4.5);
@@ -1996,8 +2004,7 @@ function buildSecondFloor() {
   bx1(0.9, 0.03, 0.5, 0x6d8a7a, 2.1, 3.52, -2.6);                             // thảm tắm
   cyl1(1.3, 3.73, -2.2, 0.22, 0.45, 0x9a7a54);                                // giỏ đồ giặt
   { const heap = new THREE.Mesh(new THREE.SphereGeometry(0.18, 7, 5), mat(0xf2ead8)); heap.position.set(1.3, 4.0, -2.2); heap.scale.y = 0.55; F1.add(heap); }
-  bx1b(0.05, 0.05, 0.05, 0xd9a441, 2.65, 4.12, -4.45); bx1b(0.05, 0.05, 0.05, 0xd9a441, 3.05, 4.12, -4.45); // v14: núm vòi bồn tắm
-  bx1(0.7, 0.04, 0.22, 0x8a6d47, 2.85, 4.13, -3.6); cyl1(2.7, 4.22, -3.6, 0.035, 0.14, 0x2e6db4); // v14: ván ngang bồn tắm + chai
+  bx1(0.7, 0.04, 0.22, 0x8a6d47, 2.85, 4.09, -3.6); cyl1(2.7, 4.18, -3.6, 0.035, 0.14, 0x2e6db4); // v29: ván ngang + chai hạ đúng vành bồn 4.075
   cyl1(1.25, 4.38, -4.22, 0.025, 0.12, 0x9aa3a8); bx1b(0.14, 0.04, 0.08, 0xd9a441, 1.45, 4.36, -4.5); // v14: vòi chậu rửa + khay xà phòng
   bx1(0.35, 1.4, 1.2, 0x6e5a4a, 3.15, 4.2, 0.35); // v16: lùi khỏi vách hành lang mới                              // tủ khăn ga cuối phòng tắm (phía hành lang)
   bx1(0.03, 1.0, 0.9, 0x7d6a55, 2.96, 4.2, 0.35); bx1b(0.03, 0.05, 0.05, 0xd9a441, 2.93, 4.2, 0.0); // v15: cánh tủ khăn + núm
