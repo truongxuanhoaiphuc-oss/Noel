@@ -2312,7 +2312,7 @@ function buildBasement() {
   for (const bz of [-0.55, 0.9, 2.5, 3.9]) bxB(6.2, 0.22, 0.2, 0x3a2e22, 4.2, -0.32, bz);
   for (const bxx of [2.7, 3.7, 5.2]) bxB(0.2, 0.22, 4.8, 0x3a2e22, bxx, -0.32, 1.7);
   /* vách bao quanh hầm (dày 0.2, từ y=-3 lên 0) — lòng hầm x 1.2..7.2, z -0.8..4.2 */
-  const wallSeg = (cx, cz, w, d) => { wallB(w, 2.9, d, cx, -1.55, cz); addCollider(cx, cz, w / 2, d / 2, -1); };
+  const wallSeg = (cx, cz, w, d) => { wallB(w, 2.7, d, cx, -1.65, cz); addCollider(cx, cz, w / 2, d / 2, -1); };
   wallSeg(4.2, -0.9, 6.4, 0.2);  // bắc (mặt trong z=-0.8)
   wallSeg(4.2, 4.3, 6.4, 0.2);   // nam (mặt trong z=4.2)
   wallSeg(1.1, 1.7, 0.2, 5.4);   // tây (mặt trong x=1.2)
@@ -2322,12 +2322,12 @@ function buildBasement() {
   wallSeg(1.95, 1.0, 1.5, 0.15);    // x 1.2..2.7
   wallSeg(4.075, 1.0, 0.75, 0.15);  // x 3.7..4.45
   wallSeg(6.325, 1.0, 1.75, 0.15);  // x 5.45..7.2 (sau lưng giếng thang)
-  wallB(1.0, 0.8, 0.15, 3.2, -0.5, 1.0);  // đà trên ô cửa kho
-  wallB(1.0, 0.8, 0.15, 4.95, -0.5, 1.0); // đà trên ô cửa phòng nồi hơi
+  wallB(1.0, 0.8, 0.15, 3.2, -0.7, 1.0);  // đà trên ô cửa kho
+  wallB(1.0, 0.8, 0.15, 4.95, -0.7, 1.0); // đà trên ô cửa phòng nồi hơi
   wallSeg(4.1, 0.1, 0.15, 1.8);     // vách dọc kho | nồi hơi (x=4.1, z -0.8..1.0)
   /* vách dọc x=2.4: phòng niêm phong (tây) | sảnh (đông); cửa sắt xích ở z 1.0..2.0, tường kín z 2.0..4.2 */
   wallSeg(2.4, 3.1, 0.15, 2.2);     // x=2.4, z 2.0..4.2
-  wallB(0.15, 0.8, 1.0, 2.4, -0.5, 1.5); // đà trên cửa sắt
+  wallB(0.15, 0.8, 1.0, 2.4, -0.7, 1.5); // đà trên cửa sắt
   /* cửa phòng mở/đóng được (E) */
   function makeBasementDoor(cx, cz, hingeX, label) {
     const pivot = new THREE.Group(); pivot.position.set(hingeX, -3, cz); BN.add(pivot);
@@ -2356,9 +2356,9 @@ function buildBasement() {
   /* v21: giếng thang ĐỨNG + nắp hầm VUÔNG 1.0x1.0 tại BASESTAIR (x 5.95..6.95, z 1.2..2.2) — sàn trệt đã khoét đúng ô này */
   const HAX = (BASESTAIR.x1 + BASESTAIR.x2) / 2, HAZ = (BASESTAIR.z1 + BASESTAIR.z2) / 2;
   // thành giếng: bắc/nam/đông kín bằng xi măng; phía tây để trống làm lối ra ở đáy hầm
-  wallB(1.16, 2.9, 0.08, HAX, -1.55, BASESTAIR.z1 - 0.04); addCollider(HAX, BASESTAIR.z1 - 0.04, 0.58, 0.04, -1);
-  wallB(1.16, 2.9, 0.08, HAX, -1.55, BASESTAIR.z2 + 0.04); addCollider(HAX, BASESTAIR.z2 + 0.04, 0.58, 0.04, -1);
-  wallB(0.08, 2.9, 1.16, BASESTAIR.x2 + 0.04, -1.55, HAZ); addCollider(BASESTAIR.x2 + 0.04, HAZ, 0.04, 0.58, -1);
+  wallB(1.16, 2.7, 0.08, HAX, -1.65, BASESTAIR.z1 - 0.04); addCollider(HAX, BASESTAIR.z1 - 0.04, 0.58, 0.04, -1);
+  wallB(1.16, 2.7, 0.08, HAX, -1.65, BASESTAIR.z2 + 0.04); addCollider(HAX, BASESTAIR.z2 + 0.04, 0.58, 0.04, -1);
+  wallB(0.08, 2.7, 1.16, BASESTAIR.x2 + 0.04, -1.65, HAZ); addCollider(BASESTAIR.x2 + 0.04, HAZ, 0.04, 0.58, -1);
   // thang đứng: 2 thanh dọc + 10 bậc ngang cách 0.3, gắn vào thành đông
   const LAX = BASESTAIR.x2 - 0.12;
   for (const rz of [HAZ - 0.34, HAZ + 0.34]) {
@@ -2618,7 +2618,7 @@ if (typeof THREE.REVISION === 'string') {
 /* v19/B3: cập nhật hầm mỗi khung — nắp hầm xoay, đèn chập chờn, nước nhỏ giọt (không tạo object mới) */
 function updateBasement(t, dt) {
   if (!hatchPivot) return;
-  hatchAngle += ((hatchOpen ? -1.4 : 0) - hatchAngle) * Math.min(1, dt * 4); // v31: mở hạ xuống để không che tầm nhìn từ trên xuống hầm
+  hatchAngle += ((hatchOpen ? 2.0 : 0) - hatchAngle) * Math.min(1, dt * 4); // v32: mở giở lên ~115° quanh bản lề mép tây, tựa về phía đông (ra sau)
   hatchPivot.rotation.z = hatchAngle;
   for (const d of basementDrips) {
     const cyc = (t * 0.45 + d.off) % 1;
